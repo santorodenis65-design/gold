@@ -1,0 +1,46 @@
+/* Ciò che su iPhone è diverso: tacca, barra in basso, tastiera, caratteri di sistema, iPad e schermo girato. */
+@font-face { font-family: Play; font-weight: 400; src: local("AvenirNext-Medium"), local("Avenir Next Medium"), local("Bahnschrift"); }
+@font-face { font-family: Play; font-weight: 700; src: local("AvenirNext-Bold"), local("Avenir Next Bold"), local("Bahnschrift"); }
+
+:root {
+  --largo: min(100vw, 560px); --led: calc(var(--largo) / 40); --alta-vista: 100%;
+  --sopra: env(safe-area-inset-top, 0px); --sotto: env(safe-area-inset-bottom, 0px);
+}
+html { background: var(--nero); }
+body {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--alta-vista); width: var(--largo); margin: 0 auto; padding-top: var(--sopra);
+  font-family: Play, -apple-system, system-ui, sans-serif; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+#pannello { margin-top: calc(var(--largo) * .03); }
+#pannello canvas { width: var(--largo); }
+#voci { padding-bottom: calc(var(--led) * .4 + var(--sotto) * .7); }
+.domanda .detto, .risposta, .scrivi textarea, .uscita, .contenuto { -webkit-user-select: text; -webkit-touch-callout: default; }
+.chi-risponde, .codice figcaption, .passo summary { -webkit-user-select: none; }
+.scrivi textarea.codice-py { font-size: 16px; } /* sotto i 16 Safari ingrandisce la pagina quando si scrive */
+.domanda-foglio { padding-bottom: calc(26px + var(--sotto)); }
+button { touch-action: manipulation; }
+
+/* tenuto di traverso l'altezza è poca: il volto lascia il posto a ciò che si legge */
+@media (max-height: 480px) { #pannello { display: none; } #viste { margin-top: 4px; } }
+
+/* ---- domande di GOLD ---- */
+.domanda-gold { width: min(100vw - 32px, 440px); max-height: 80dvh; overflow: auto; padding: 22px; border: 0; border-radius: 22px; background: #0b130c; color: var(--testo); font: 400 17px/1.45 Play, -apple-system, sans-serif; }
+.domanda-gold::backdrop { background: rgb(0 0 0 / .72); }
+.domanda-gold .titolo-foglio { white-space: normal; margin-bottom: 10px; }
+.domanda-gold .contenuto { max-height: 34dvh; overflow: auto; margin: 14px 0 0; padding: 12px; background: #000; font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.domanda-gold .avviso-grande { font-size: 22px; line-height: 1.35; color: var(--bianco); white-space: pre-line; overflow-wrap: anywhere; }
+.campo-chiave { width: 100%; min-height: 48px; margin: 16px 0 8px; font-size: 17px; color: var(--bianco); border-bottom: 2px solid var(--oro); outline: 0; -webkit-user-select: text; user-select: text; }
+
+/* ---- come si installa, e messaggi che passano ---- */
+.installa { position: fixed; z-index: 35; left: 50%; bottom: calc(12px + var(--sotto)); transform: translateX(-50%); width: min(100vw - 24px, 440px); padding: 16px 18px 6px; border-radius: 18px; background: #14210f; color: var(--bianco); font-size: 16px; line-height: 1.4; }
+.installa .voce { display: block; margin-left: auto; }
+.avviso-iphone { position: fixed; z-index: 50; left: 50%; top: calc(14px + var(--sopra)); transform: translateX(-50%); width: min(100vw - 32px, 440px); padding: 12px 16px; border-radius: 14px; background: #14210f; color: var(--bianco); font-size: 16px; }
+
+/* ---- giochi e accensione ---- */
+.nascosta { position: fixed; left: 0; top: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.cabina { position: fixed; inset: 0; z-index: 40; padding: var(--sopra) env(safe-area-inset-right, 0px) var(--sotto) env(safe-area-inset-left, 0px); background: #000; }
+.cabina-gioco { display: block; width: 100%; height: 100%; border: 0; outline: 0 !important; background: #000; }
+.cabina-inclina { position: absolute; left: 50%; bottom: calc(24px + var(--sotto)); transform: translateX(-50%); white-space: nowrap; }
+.accensione { position: fixed; inset: 0; z-index: 60; background: #000; }
+.accensione canvas { display: block; width: 100%; height: 100%; }
+.accensione.via { opacity: 0; transition: opacity .3s ease-out; } /* prende ancora il tocco: non deve finire su ciò che sta sotto */

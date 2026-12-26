@@ -1,0 +1,85 @@
+/* La misura di tutto è il LED: lo schermo ne conta 40 in larghezza, come nell'accensione. */
+
+:root {
+  --led: calc(100vw / 40);
+  --lato: calc(1.5 * var(--led));
+  --nero: #000;
+  --verde: #39ff14;
+  --oro: #f5d36b;
+  --bianco: #f4f7ff;
+  --testo: #e3eee0;
+  --quieto: #8fae90;
+  --spento: #1a2a1b;
+  --fondo-codice: #0b130c;
+  --rosso: #ff6a74;
+  --mono: ui-monospace, "Droid Sans Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--nero); color: var(--testo);
+  font: 400 17px/1.5 Play, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none; user-select: none;
+}
+button, input, textarea { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; margin: 0; padding: 0; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+h2, h3, h4, p, figure, blockquote { margin: 0; }
+:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.solo-voce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- pannello LED: comincia dove l'accensione lascia il prompt ---- */
+#pannello { flex: none; overflow: hidden; margin-top: calc(158 / 1440 * 100vw); height: calc(17 * var(--led)); }
+#pannello canvas { display: block; width: 100vw; height: calc(17 * var(--led)); }
+body.basso #pannello { height: calc(9 * var(--led)); }
+
+/* ---- schermate ---- */
+#viste { flex: 1; min-height: 0; position: relative; margin-top: var(--led); }
+.vista { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.scorre { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--lato); scrollbar-width: none; }
+.scorre::-webkit-scrollbar { display: none; }
+
+/* ---- navigazione ---- */
+#voci { flex: none; display: flex; padding: 0 calc(var(--lato) / 2) calc(var(--led) * .6); background: var(--nero); }
+body.tastiera #voci { display: none; }
+#voci button { flex: 1; height: 50px; font-size: 16px; color: var(--quieto); position: relative; }
+#voci button[aria-current] { color: var(--oro); }
+
+/* tre LED accesi sotto la voce scelta */
+.scelta::after {
+  content: ""; position: absolute; left: 50%; bottom: 5px; width: 18px; height: 6px; transform: translateX(-50%);
+  background: radial-gradient(circle at 3px 3px, currentColor 2.3px, transparent 2.8px) 0 0 / 6px 6px;
+}
+
+/* fila di LED spenti che separa la conversazione dalla riga in cui si scrive */
+.fila {
+  flex: none; height: 6px; margin: 0 calc(var(--led) / 2);
+  background: radial-gradient(circle at 50% 50%, var(--spento) 2px, transparent 2.5px) 0 0 / var(--led) 6px;
+}
+
+/* ---- pulsanti ---- */
+.voce { min-width: 44px; min-height: 44px; color: var(--oro); font-size: 16px; text-align: left; }
+.voce:active, #voci button:active, .chi button:active { color: var(--bianco); }
+.voce:disabled { color: var(--quieto); opacity: .6; }
+.pieno {
+  min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--oro); color: #140f00;
+  font-weight: 700; font-size: 17px;
+}
+.pieno:active { background: var(--bianco); }
+.pieno.distruttivo { background: var(--rosso); color: #1c0003; }
+.pieno:disabled { background: var(--spento); color: var(--quieto); }
+.pericolo { color: var(--rosso); }
+
+/* ---- avviso che passa: in fondo alla schermata, sopra la riga in cui si scrive, senza prendersi i tocchi ---- */
+#avviso {
+  position: absolute; left: var(--lato); right: var(--lato); bottom: 10px; z-index: 30; pointer-events: none; overflow-wrap: anywhere;
+  padding: 12px 16px; border-radius: 14px; background: #14210f; color: var(--bianco); font-size: 16px; line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #pannello { transition: height .18s ease-out; }
+}

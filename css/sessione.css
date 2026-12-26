@@ -1,0 +1,128 @@
+/* ---- la sessione: domande dopo il prompt, risposte sotto, come in Python ---- */
+.testata { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 var(--lato); min-height: 44px; }
+.testata .voce, .testata .quieto { min-height: 44px; font-size: 15px; line-height: 44px; }
+.testata .destra { display: flex; gap: 20px; }
+
+.inizio { display: flex; flex-direction: column; gap: 4px; padding-top: calc(var(--led) * .5); }
+.inizio .banner { color: var(--quieto); margin-bottom: 14px; white-space: pre-line; }
+.inizio .primo { align-self: flex-start; margin-bottom: 10px; }
+.idea { display: grid; grid-template-columns: 34px 1fr; align-items: start; width: 100%; min-height: 44px; padding: 9px 0; text-align: left; font-size: 17px; line-height: 1.5; color: var(--testo); }
+.idea:active { color: var(--oro); }
+.idea img, .domanda img { width: 27px; height: auto; margin-top: 7px; }
+
+.domanda { display: grid; grid-template-columns: 34px 1fr; padding: 4px 0 10px; font-weight: 700; font-size: 18px; line-height: 1.45; color: var(--bianco); }
+.domanda .detto { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.scambio { padding-bottom: 30px; content-visibility: auto; contain-intrinsic-size: auto 240px; }
+.scambio:last-child { content-visibility: visible; min-height: var(--alta, 0); padding-bottom: 16px; }
+
+.risposta { user-select: text; overflow-wrap: anywhere; }
+.chi-risponde { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14.5px; color: var(--quieto); user-select: none; }
+.luce { width: 9px; height: 9px; border-radius: 50%; background: var(--verde); }
+.luce.oro { background: var(--oro); }
+.luce.bianco { background: var(--bianco); }
+.luce + .luce { margin-left: -5px; }
+
+.scritto > * + * { margin-top: 12px; }
+.scritto h2, .scritto h3, .scritto h4 { font-size: 18.5px; line-height: 1.35; font-weight: 700; color: var(--bianco); margin-top: 20px; }
+.scritto h2:first-child, .scritto h3:first-child { margin-top: 0; }
+.scritto p { white-space: pre-line; }
+.scritto a { color: var(--verde); text-decoration-thickness: 1px; text-underline-offset: 3px; unicode-bidi: isolate; }
+.scritto a small { font-size: .8em; color: var(--quieto); unicode-bidi: isolate; }
+.scritto strong { color: var(--bianco); }
+.scritto code { font: .88em/1.5 var(--mono); color: var(--oro); }
+.scritto hr { border: 0; height: 6px; background: radial-gradient(circle at 50% 50%, var(--spento) 2px, transparent 2.5px) 0 0 / var(--led) 6px; }
+.scritto blockquote { padding-left: 14px; border-left: 3px solid var(--spento); color: var(--quieto); }
+.elenco { display: grid; gap: 7px; }
+.punto { display: grid; grid-template-columns: 22px 1fr; }
+.punto .segno { color: var(--verde); }
+.punto .segno:empty::before { content: ""; display: block; width: 6px; height: 6px; margin-top: 10px; border-radius: 50%; background: var(--verde); }
+.livello-1 { margin-left: 20px; } .livello-2 { margin-left: 40px; } .livello-3 { margin-left: 60px; }
+.tabella { overflow-x: auto; }
+.tabella table { border-collapse: collapse; font-size: 15.5px; }
+.tabella th, .tabella td { padding: 7px 14px 7px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--spento); min-width: 74px; }
+.tabella th { color: var(--bianco); }
+
+.codice { background: var(--fondo-codice); margin-inline: calc(-1 * var(--lato)); }
+.codice figcaption { display: flex; align-items: center; gap: 18px; padding: 0 var(--lato); font-size: 14.5px; color: var(--quieto); user-select: none; }
+.codice figcaption span { flex: 1; }
+.codice figcaption .voce { font-size: 15px; }
+/* va a capo da sola: una riga che esce dallo schermo potrebbe nascondere un comando */
+.codice pre, .scritto > .uscita { margin: 0; padding: 2px var(--lato) 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scritto > .uscita { padding-inline: 0; }
+.scritto .codice code, .uscita { font: 14px/1.5 var(--mono); color: var(--testo); }
+
+/* ---- ciò che l'AI fa mentre risponde ---- */
+.passo { margin: 4px 0; font-size: 15.5px; }
+.passo summary { display: grid; grid-template-columns: 22px 1fr; align-items: start; min-height: 44px; padding: 10px 0; list-style: none; color: var(--quieto); user-select: none; }
+.passo summary::-webkit-details-marker { display: none; }
+.passo summary::before { content: ""; width: 9px; height: 9px; margin-top: 7px; border-radius: 50%; background: var(--quieto); }
+.passo.fatto summary::before { background: var(--verde); }
+.passo.errore summary::before { background: var(--rosso); }
+.passo.rifiutato summary::before { background: none; box-shadow: inset 0 0 0 2px var(--quieto); }
+.passo.in_corso summary::before { background: var(--oro); }
+.passo .chiamata { font: 14px/1.6 var(--mono); color: var(--testo); overflow-wrap: anywhere; }
+.passo .esito { display: block; color: var(--quieto); }
+.passo pre { margin: 6px 0 0 22px; max-height: 320px; overflow: auto; font: 13.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.passo .pensato { margin: 4px 0 0 22px; color: var(--quieto); white-space: pre-line; }
+.passo .voce { margin-left: 22px; }
+
+.fonti { display: flex; flex-direction: column; margin-top: 12px; }
+.fonti a { padding: 8px 0; min-height: 44px; font-size: 15px; line-height: 1.35; color: var(--verde); text-decoration: none; }
+.fonti small { display: block; font-size: 13.5px; color: var(--quieto); }
+.nota { margin-top: 12px; color: var(--oro); font-size: 16px; }
+.coda > .pieno { display: block; margin-top: 14px; }
+.rimedi { display: flex; flex-wrap: wrap; gap: 0 26px; }
+.piede { display: flex; align-items: center; gap: 22px; margin-top: 4px; font-size: 14.5px; color: var(--quieto); user-select: none; }
+.piede .voce { font-size: 15px; color: var(--quieto); }
+
+.bozza { margin: 2px 0; }
+.bozza summary { display: flex; align-items: center; gap: 9px; min-height: 44px; list-style: none; font-size: 15.5px; color: var(--quieto); user-select: none; }
+.bozza summary::-webkit-details-marker { display: none; }
+.bozza .scritto { padding: 2px 0 12px 18px; font-size: 16px; color: #c4d3c2; }
+
+.giu { position: absolute; right: var(--lato); bottom: 12px; z-index: 5; min-height: 44px; padding: 0 16px; border-radius: 22px; background: #14210f; color: var(--oro); font-size: 15px; }
+.sopra { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---- chi risponde, e la riga in cui si scrive ---- */
+.chi { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 0 calc(var(--lato) - 6px); }
+.chi button { position: relative; min-height: 46px; padding: 0 6px 5px; font-size: 15.5px; color: var(--quieto); }
+.chi button[aria-checked="true"] { color: var(--testo); }
+.chi button[aria-checked="true"].oro { color: var(--oro); }
+.chi button[aria-checked="true"].verde { color: var(--verde); }
+.chi button[aria-checked="true"].bianco { color: var(--bianco); }
+.chi button[aria-checked="true"].due { color: var(--oro); }
+.chi button[aria-checked="true"].due::after { background: radial-gradient(circle at 3px 3px, var(--verde) 2.3px, transparent 2.8px) 0 0 / 12px 6px, radial-gradient(circle at 9px 3px, var(--oro) 2.3px, transparent 2.8px) 0 0 / 12px 6px; }
+
+.scrivi { flex: none; display: grid; grid-template-columns: 38px 1fr auto; align-items: end; padding: 6px var(--lato) 10px; }
+.scrivi .segno { width: 30px; margin-bottom: 15px; }
+.scrivi .campo { position: relative; display: flex; min-height: 44px; }
+.scrivi textarea {
+  flex: 1; width: 100%; height: 44px; max-height: 132px; padding: 9px 0; resize: none; outline: 0;
+  font-size: 18px; line-height: 26px; color: var(--bianco); caret-color: var(--oro); user-select: text; scrollbar-width: none;
+}
+.scrivi textarea::placeholder { color: var(--quieto); opacity: 1; }
+.scrivi textarea.codice-py { font: 15.5px/26px var(--mono); }
+.scrivi .cursore { position: absolute; left: 0; top: 10px; height: 25px; pointer-events: none; }
+.scrivi textarea:focus ~ .cursore, .scrivi textarea:not(:placeholder-shown) ~ .cursore { display: none; }
+.scrivi textarea:not(:focus)::placeholder { padding-left: 22px; }
+.scrivi .invia { min-width: 56px; min-height: 44px; padding-left: 14px; font-weight: 700; color: var(--oro); font-size: 16px; }
+.scrivi .invia:disabled { color: #4b604b; }
+
+/* tasti comodi per Python sopra la tastiera */
+.segni { flex: none; display: flex; overflow-x: auto; scrollbar-width: none; padding: 0 calc(var(--lato) - 4px); }
+.segni button { flex: none; min-width: 44px; min-height: 44px; font: 17px var(--mono); color: var(--testo); }
+
+/* ---- console Python ---- */
+.uscita { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 14.5px; }
+.uscita .err { color: var(--rosso); }
+.uscita .mio, .uscita .risposta-mia { color: var(--bianco); }
+.uscita .mio::before { content: ">>> "; color: var(--verde); }
+.uscita .mio.segue::before { content: "... "; color: var(--quieto); }
+.uscita .voce { font-family: Play, sans-serif; }
+.uscita .nota-console { font-family: Play, sans-serif; font-size: 16px; color: var(--quieto); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .passo.in_corso summary::before { animation: batte 1s steps(2, jump-none) infinite; }
+  .scrivi .cursore { animation: batte 1.2s steps(2, jump-none) infinite; }
+  @keyframes batte { from { opacity: 1; } to { opacity: .25; } }
+}

@@ -1,0 +1,8 @@
+[
+  { "nome": "pioggia-doro", "titolo": "PIOGGIA D'ORO", "descrizione": "Raccogli le monete che cadono e schiva le bombe.", "comandi": "Trascina il dito", "taratura": { "base": 0.15, "secs": 90 } },
+  { "nome": "serpente-neon", "titolo": "SERPENTE NEON", "descrizione": "Mangia le gemme, allungati e non toccare i muri.", "comandi": "Scorri il dito", "taratura": { "base": 0.15, "secs": 90 } },
+  { "nome": "torre-storta", "titolo": "TORRE STORTA", "descrizione": "Impila i piani uno sull'altro e arriva fino alle stelle.", "comandi": "Tocca lo schermo", "taratura": { "base": 0.15, "secs": 90 } },
+  { "nome": "ultima-batteria", "titolo": "ULTIMA BATTERIA", "descrizione": "Guida il drone e difendi la batteria dagli scarabei.", "comandi": "Levetta e tasto A", "taratura": { "base": 0.15, "secs": 90 } },
+  { "nome": "quattro-corsie", "titolo": "QUATTRO CORSIE", "descrizione": "Tocca le luci a tempo: la canzone la suoni tu.", "comandi": "Tocca le quattro corsie", "taratura": { "base": 0.15, "secs": 90 } },
+  { "nome": "faro-nel-buio", "titolo": "FARO NEL BUIO", "descrizione": "Attraversa il labirinto prima che la luce finisca.", "comandi": "Trascina il dito o inclina", "taratura": { "base": 0.15, "secs": 90 } }
+]

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+oJ+/2LpF/51fPb1QtLjKeM7TC3cs2Zhy8QnGNJ5/3o=' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
+<title>Python</title>
+</head>
+<body><script>let w = null;
+addEventListener('message', (e) => {
+  if (e.source !== parent) return;
+  if (e.data.tipo !== 'file') { w?.postMessage(e.data); return; }
+  // un lavoratore semplice con dentro tutto: da questo angolo chiuso non si possono caricare altri pezzi
+  const testi = new Map(e.data.file), testo = (n) => new TextDecoder().decode(testi.get(n));
+  const lavoro = [testo('pyodide.js'), testo('pyodide.asm.js'), `(${dentro})();`].join('\n');
+  w = new Worker(URL.createObjectURL(new Blob([lavoro], { type: 'text/javascript' })));
+  w.onmessage = ({ data }) => parent.postMessage(data, '*');
+  w.onerror = () => parent.postMessage({ tipo: 'guasto' }, '*');
+  w.postMessage(e.data);
+});
+/** Gira nel lavoratore: accende Python con i soli file ricevuti e fa una cosa alla volta. */
+function dentro() {
+  const coda = [];
+  let fai = null;
+  const manda = (m) => postMessage(m);
+  const parti = async (file) => {
+    const mio = new Map(file), testo = (n) => new TextDecoder().decode(mio.get(n));
+    globalThis.fetch = async (u) => {
+      const nome = String(u?.url ?? u).split('/').pop();
+      if (!mio.has(nome)) throw new TypeError('Da qui non si va su internet.');
+      return new Response(mio.get(nome), { headers: { 'content-type': nome.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
+    };
+    const py = await globalThis.loadPyodide({ indexURL: 'https://gold.invalid/', createPyodideModule: globalThis.GOLD_PYTHON, lockFileContents: JSON.parse(testo('pyodide-lock.json')) });
+    const flusso = (nome) => {
+      const d = new TextDecoder();
+      return { write: (b) => { manda({ tipo: 'uscita', flusso: nome, testo: d.decode(b, { stream: true }) }); return b.length; } };
+    };
+    py.setStdout(flusso('out'));
+    py.setStderr(flusso('err'));
+    for (const n of ['racconto_dentro.py', 'dentro.py']) py.FS.writeFile(`/home/pyodide/${n}`, testo(n));
+    const modulo = py.pyimport('dentro');
+    manda({ tipo: 'pronto' });
+    return modulo;
+  };
+  const svolgi = (m) => {
+    if (m.tipo === 'programma') { manda({ tipo: 'fine', codice: fai.programma(m.codice) }); return; }
+    const esito = fai.prendi(m.testo);
+    if (esito === null || esito === undefined || esito < 0) manda({ tipo: 'fine', codice: 0 }); else manda({ tipo: 'aspetta', continua: esito === 1 });
+  };
+  addEventListener('message', async ({ data }) => {
+    if (data.tipo === 'file') {
+      try {
+        fai = await parti(data.file);
+        while (coda.length) svolgi(coda.shift());
+      } catch (e) {
+        console.error('Python', e);
+        manda({ tipo: 'guasto', testo: String(e?.stack ?? e) });
+      }
+    } else if (fai) svolgi(data); else coda.push(data);
+  });
+}
+parent.postMessage({ tipo: 'aperta' }, '*');
+</script></body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "raccogli": {
+    "base": 0.25,
+    "secs": 90
+  },
+  "spara": {
+    "base": 0.05,
+    "secs": 120
+  },
+  "mattoncini": {
+    "base": 0.15,
+    "secs": 120
+  },
+  "serpente": {
+    "base": 0.25,
+    "secs": 120
+  },
+  "pila": {
+    "base": 0.05,
+    "secs": 120
+  },
+  "corri": {
+    "base": 0.05,
+    "secs": 90
+  },
+  "corsie": {
+    "base": 0.05,
+    "secs": 120
+  }
+}

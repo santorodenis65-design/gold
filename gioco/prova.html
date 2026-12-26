@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w+04+LyXLrU2pCIflAs5Ag3zWDiJgjbP+OsNyd/BAMY=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
+<title>Prova</title>
+</head>
+<body><script>let w = null;
+const manda = (gold, dati) => parent.postMessage({ gold, dati }, '*', dati?.buf instanceof ArrayBuffer ? [dati.buf] : []);
+addEventListener('message', (e) => {
+  if (e.source !== parent) return;
+  const { gold, dati, arena } = e.data ?? {};
+  if (gold === 'parti' && !w) {
+    w = new Worker(URL.createObjectURL(new Blob([arena], { type: 'text/javascript' })));
+    w.onmessage = ({ data }) => manda('dati', data);
+    w.onerror = (x) => { x.preventDefault(); manda('errore', { message: x.message, lineno: x.lineno, colno: x.colno }); };
+    manda('partito');
+  } else if (gold === 'dati') w?.postMessage(dati, dati?.buf instanceof ArrayBuffer ? [dati.buf] : []);
+});
+manda('aperta');
+</script></body>
+</html>

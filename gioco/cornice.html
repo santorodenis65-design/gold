@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vcW/OmqWo59Ia9eIpcAg2yvgeUVwV3B3KQi5xzrwrM8=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>GOLD</title>
+<style>
+/* Il menu usa il passo dei LED come unità: --led, --x, --y li scrive la pagina quando si adatta allo schermo. */
+@font-face { font-family: Testo; src: local("AvenirNext-Medium"), local("Avenir Next Medium"), local("Bahnschrift"); }
+
+:root {
+  --led: 4.267px; --x: 0px; --y: 0px;
+  --verde: #39ff14; --oro: #f5d36b; --argento: #a9b4c2; --spento: #474e5c;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  position: fixed; inset: 0; overflow: hidden; background: #000; color: var(--argento);
+  font: 400 1.125rem/1.35 Testo, Bahnschrift, 'Segoe UI', sans-serif;
+  touch-action: none; overscroll-behavior: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+
+#schermo { position: absolute; inset: 0; overflow: hidden; }
+#schermo canvas { position: absolute; display: block; touch-action: none; }
+
+/* l'icona la disegna il gioco: questo è il tasto vero, invisibile, per dito, tastiera e lettore di schermo */
+#tasto-pausa {
+  position: absolute; z-index: 1; left: calc(var(--x) + 74 * var(--led)); top: var(--y);
+  width: calc(16 * var(--led)); height: calc(12 * var(--led)); background: none; border: 0; touch-action: none;
+}
+
+#voce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+dialog {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  background: transparent; border: 0; color: inherit; overflow: auto; touch-action: pan-y; overscroll-behavior: contain;
+}
+dialog::backdrop { background: transparent; }
+
+.matrice {
+  width: calc(74 * var(--led)); min-width: min(18rem, 100%);
+  margin: calc(var(--y) + 20 * var(--led)) auto calc(8 * var(--led));
+}
+#guasto .matrice { margin-top: calc(var(--y) + 52 * var(--led)); }
+
+h1 { font-weight: 400; font-size: 3rem; line-height: 1.1; color: var(--oro); text-wrap: balance; }
+#guasto h1 { font-size: 2.125rem; }
+.sotto { margin-top: calc(1 * var(--led)); overflow-wrap: anywhere; text-wrap: pretty; }
+#guasto .sotto { margin-top: calc(4 * var(--led)); }
+.tasti { margin-top: calc(7 * var(--led)); }
+
+button, label span {
+  display: flex; align-items: center; min-height: 56px; width: 100%;
+  font: inherit; color: var(--verde); background: none; border: 0; border-radius: 0; cursor: pointer;
+}
+
+/* sotto ogni tasto corre una fila di LED, allineata al passo della matrice */
+.tasti button, #suono, label span {
+  --fila: var(--spento);
+  background: radial-gradient(circle, var(--fila) 38%, transparent 46%) 0 100% / var(--led) var(--led) repeat-x;
+}
+.tasti button { height: calc(16 * var(--led)); font-size: 1.5rem; --fila: var(--verde); }
+.tasti .primo { margin-bottom: calc(2 * var(--led)); padding: 0 calc(4 * var(--led)); color: #000; background: var(--verde); }
+
+fieldset { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: calc(1 * var(--led)); border: 0; margin-top: calc(9 * var(--led)); }
+legend { padding: 0; }
+label { position: relative; display: block; }
+input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+label span { color: var(--argento); }
+input:checked + span { color: var(--oro); --fila: var(--oro); }
+
+#suono { justify-content: space-between; margin-top: calc(4 * var(--led)); color: var(--argento); }
+#suono[aria-checked='true'] { --fila: var(--oro); }
+#suono[aria-checked='true'] #suono-stato { color: var(--oro); }
+#nota { min-height: 1.35em; margin-top: calc(3 * var(--led)); }
+
+button:active, label:active span { opacity: 0.6; }
+:focus { outline: none; }
+.tastiera :focus-visible, .tastiera input:focus-visible + span { outline: 2px solid #f4f7ff; outline-offset: 3px; }
+/* gli elementi con lo sfondo nero restano leggibili anche con i colori forzati dal sistema */
+@media (forced-colors: active) { .tasti button, #suono, label span { border: 1px solid; } }
+</style>
+</head>
+<body>
+<main id="schermo" aria-label="Schermo del gioco"></main>
+<button id="tasto-pausa" type="button" aria-label="Pausa"></button>
+<p id="voce" role="status"></p>
+
+<dialog id="pausa" closedby="none" aria-labelledby="pausa-titolo">
+  <div class="matrice">
+    <h1 id="pausa-titolo">Pausa</h1>
+    <p id="pausa-gioco" class="sotto"></p>
+    <div class="tasti">
+      <button id="continua" type="button" class="primo">Continua</button>
+      <button id="ricomincia" type="button">Ricomincia</button>
+      <button id="esci" type="button">Esci</button>
+    </div>
+    <fieldset id="difficolta">
+      <legend>Difficoltà</legend>
+      <label><input type="radio" name="difficolta" value="facile"><span>Facile</span></label>
+      <label><input type="radio" name="difficolta" value="normale"><span>Normale</span></label>
+      <label><input type="radio" name="difficolta" value="difficile"><span>Difficile</span></label>
+    </fieldset>
+    <button id="suono" type="button" role="switch" aria-checked="true"><span>Suono</span><span id="suono-stato" aria-hidden="true">Acceso</span></button>
+    <p id="nota" class="sotto" role="status"></p>
+  </div>
+</dialog>
+
+<dialog id="guasto" closedby="none" aria-labelledby="guasto-titolo" aria-describedby="guasto-testo">
+  <div class="matrice">
+    <h1 id="guasto-titolo">Questo gioco si è bloccato</h1>
+    <p id="guasto-testo" class="sotto"></p>
+    <div class="tasti">
+      <button id="guasto-ricomincia" type="button" class="primo">Ricomincia</button>
+      <button id="guasto-esci" type="button">Esci</button>
+    </div>
+  </div>
+</dialog>
+<script type="application/json" id="dati">"@DATI@"</script>
+<script type="application/json" id="arena">"@ARENA@"</script>
+<script>(() => {
+'use strict';
+// Dentro la cornice del gioco: legge i dati, tiene i ricordi in mano alla pagina e le passa record, guasti e uscita.
+const leggiDati = (id) => JSON.parse(document.getElementById(id).textContent);
+window.GOLD_DATI = leggiDati('dati');
+const arena = URL.createObjectURL(new Blob([leggiDati('arena')], { type: 'text/javascript' }));
+window.GOLD_WORKER = () => new Worker(arena);
+const NOTIZIE = { GOLD_RECORD: 'record', GOLD_GUASTO: 'guasto' };
+const manda = (gold, testo) => parent.postMessage({ gold, testo }, '*');
+let ricordi = window.GOLD_DATI.ricordi;
+window.GOLD_ARCHIVIO = { getItem: () => ricordi, setItem(_, v) { ricordi = String(v); manda('ricordi', ricordi); } };
+const scrivi = console.log.bind(console);
+console.log = (...cose) => {
+  scrivi(...cose);
+  const [, che, resto] = /^(GOLD_[A-Z]+):?([\s\S]*)$/.exec(String(cose[0])) ?? [];
+  if (che === 'GOLD_ESCI') manda('esci');
+  else if (NOTIZIE[che]) manda(NOTIZIE[che], resto);
+};
+addEventListener('message', (e) => {
+  if (e.source !== parent) return;
+  if (e.data?.gold === 'esci') document.getElementById('esci')?.click();
+  else if (e.data?.gold === 'inclina') window.GOLD_IPHONE?.inclinazione.leggi(e.data.beta, e.data.gamma);
+});
+window.GOLD_PRONTO = (comandi) => manda('comandi', comandi);
+
+const M_schermo = (() => {
+// Schermo a LED: riceve un byte per LED (indice di colore) e lo disegna.
+const COLONNE = 90;
+const RIGHE = 193;
+const LED = COLONNE * RIGHE;
+
+// nell'ordine di «kwsdroyglcbnpmft»
+const COLORI = [0x000000, 0xf4f7ff, 0xa9b4c2, 0x474e5c, 0xff2d3f, 0xff8a1f, 0xffcf33, 0x39ff14,
+  0xb6ff3c, 0x22e6ff, 0x2f7bff, 0x14246b, 0xa24bff, 0xff4fc3, 0xffc49b, 0x9a5b2c];
+
+const SPENTO = 0.028; // un LED spento si intravede appena
+const ATTESA_RITORNO = 1500;
+
+/** Dove sta la matrice dentro una pagina di larghezza × altezza (stessa unità in uscita). */
+function rettangolo(larghezza, altezza) {
+  const giusto = Math.min(larghezza / COLONNE, altezza / RIGHE);
+  const intero = Math.round(giusto);
+  // un pixel perso ai bordi si vede meno di una griglia sfocata
+  const led = intero > 0 && Math.abs(giusto - intero) * RIGHE <= 4 ? intero : giusto;
+  const w = led * COLONNE, h = led * RIGHE;
+  return { led, x: (larghezza - w) / 2, y: (altezza - h) / 2, w, h };
+}
+
+const dentro = (v, massimo) => Math.round(Math.min(massimo, Math.max(0, v)) * 100) / 100;
+
+/** Da un punto della pagina alle coordinate in LED, sempre dentro la matrice. */
+function inLed(r, x, y) {
+  return [dentro((x - r.x) / r.led, COLONNE), dentro((y - r.y) / r.led, RIGHE)];
+}
+
+/** Punti disegnati per ogni LED: un divisore esatto dei pixel veri, vicino a quello voluto. */
+function puntiPerLed(led, voluti = 8) {
+  return led / Math.max(1, Math.round(led / voluti));
+}
+
+/** Byte → colore RGBA già pronto; i byte fuori dai sedici colori restano spenti. */
+function tavolozza(minimo = 0) {
+  const byte = new Uint8Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const c = COLORI[i] ?? 0;
+    byte.set([Math.max(minimo, c >> 16), Math.max(minimo, c >> 8 & 255), Math.max(minimo, c & 255), 255], i * 4);
+  }
+  return new Uint32Array(byte.buffer);
+}
+
+const VERTICI = `#version 300 es
+const vec2 P[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
+out vec2 vUv;
+void main() {
+  vec2 q = P[gl_VertexID];
+  vUv = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
+  gl_Position = vec4(q, 0.0, 1.0);
+}`;
+
+// highp: con i decimali corti un punto vicino alla riga 193 perde la forma tonda
+const PUNTI = `#version 300 es
+precision highp float;
+uniform sampler2D uLed;
+uniform float uLuce;
+in vec2 vUv;
+out vec4 colore;
+const vec2 G = vec2(${COLONNE}.0, ${RIGHE}.0);
+void main() {
+  vec2 p = vUv * G;
+  vec3 led = texelFetch(uLed, ivec2(min(p, G - 1.0)), 0).rgb;
+  float d = length(fract(p) - 0.5);
+  float tondo = 1.0 - smoothstep(0.36, 0.46, d);
+  vec3 alone = textureLod(uLed, vUv, 1.5).rgb * 0.30 + textureLod(uLed, vUv, 3.0).rgb * 0.18;
+  colore = vec4((max(led, vec3(${SPENTO})) * tondo + alone) * uLuce, 1.0);
+}`;
+
+function pezzo(gl, tipo, testo) {
+  const s = gl.createShader(tipo);
+  gl.shaderSource(s, testo);
+  gl.compileShader(s);
+  return s;
+}
+
+function pennelloGL(tela) {
+  const gl = tela.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+  if (!gl || gl.isContextLost()) return null;
+  const programma = gl.createProgram();
+  gl.attachShader(programma, pezzo(gl, gl.VERTEX_SHADER, VERTICI));
+  gl.attachShader(programma, pezzo(gl, gl.FRAGMENT_SHADER, PUNTI));
+  gl.linkProgram(programma);
+  if (!gl.getProgramParameter(programma, gl.LINK_STATUS)) {
+    if (!gl.isContextLost()) console.warn('disegno a LED non disponibile: ' + gl.getProgramInfoLog(programma));
+    return null;
+  }
+  gl.useProgram(programma);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texStorage2D(gl.TEXTURE_2D, 5, gl.RGBA8, COLONNE, RIGHE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const uLuce = gl.getUniformLocation(programma, 'uLuce');
+  return {
+    tipo: 'webgl2', minimo: 0,
+    disegna(rgba, luce) {
+      gl.viewport(0, 0, tela.width, tela.height);
+      gl.uniform1f(uLuce, luce);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COLONNE, RIGHE, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+}
+
+/** Ripiego senza WebGL2: stessi LED tondi, ritagliati da una maschera preparata una volta. */
+function pennello2D(tela, documento) {
+  const ctx = tela.getContext('2d', { alpha: false });
+  if (!ctx) return null;
+  const piccola = documento.createElement('canvas');
+  piccola.width = COLONNE; piccola.height = RIGHE;
+  const pc = piccola.getContext('2d');
+  const immagine = pc.createImageData(COLONNE, RIGHE);
+  const maschera = documento.createElement('canvas');
+  function preparaMaschera() {
+    maschera.width = tela.width; maschera.height = tela.height;
+    const m = maschera.getContext('2d'), passo = tela.width / COLONNE;
+    m.fillRect(0, 0, tela.width, tela.height);
+    m.globalCompositeOperation = 'destination-out';
+    m.beginPath();
+    for (let r = 0; r < RIGHE; r++) for (let c = 0; c < COLONNE; c++) {
+      m.moveTo((c + 0.91) * passo, (r + 0.5) * passo);
+      m.arc((c + 0.5) * passo, (r + 0.5) * passo, passo * 0.41, 0, 7);
+    }
+    m.fill();
+  }
+  return {
+    tipo: '2d', minimo: Math.round(SPENTO * 255),
+    disegna(rgba, luce) {
+      if (maschera.width !== tela.width || maschera.height !== tela.height) preparaMaschera();
+      immagine.data.set(rgba);
+      pc.putImageData(immagine, 0, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(piccola, 0, 0, tela.width, tela.height);
+      ctx.drawImage(maschera, 0, 0);
+      ctx.globalAlpha = 0.25; ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(piccola, 0, 0, tela.width, tela.height);
+      if (luce < 1) {
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1 - luce;
+        ctx.fillRect(0, 0, tela.width, tela.height);
+      }
+    },
+  };
+}
+
+/**
+ * La tela dentro `contenitore`, che occupa tutta la pagina.
+ * `quandoCambia(rettangolo)` riceve la posizione della matrice in pixel CSS.
+ */
+function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela = false } = {}) {
+  const documento = contenitore.ownerDocument, finestra = documento.defaultView;
+  const ultimo = new Uint8Array(LED), rgba32 = new Uint32Array(LED), rgba = new Uint8Array(rgba32.buffer);
+  let tela = null, pennello = null, colori = tavolozza(), luce = 1, attesa = 0;
+  let r = rettangolo(COLONNE, RIGHE), scala = 1;
+
+  function ridisegna() {
+    if (!pennello) return;
+    for (let i = 0; i < LED; i++) rgba32[i] = colori[ultimo[i]];
+    pennello.disegna(rgba, luce);
+  }
+
+  function adatta(larghezza, altezza) {
+    if (!(larghezza > 0 && altezza > 0)) return;
+    scala = finestra.devicePixelRatio || 1;
+    const vero = rettangolo(larghezza, altezza), p = puntiPerLed(vero.led, punti);
+    r = { led: vero.led / scala, x: vero.x / scala, y: vero.y / scala, w: vero.w / scala, h: vero.h / scala };
+    const w = Math.max(1, Math.round(p * COLONNE)), h = Math.max(1, Math.round(p * RIGHE));
+    if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; }
+    Object.assign(tela.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+    ridisegna();
+    quandoCambia(r);
+  }
+
+  const misura = () => {
+    const b = contenitore.getBoundingClientRect(), s = finestra.devicePixelRatio || 1;
+    adatta(Math.round(b.width * s), Math.round(b.height * s));
+  };
+
+  function nuovaTela() {
+    const nuova = documento.createElement('canvas');
+    nuova.setAttribute('aria-hidden', 'true');
+    if (tela) { nuova.width = tela.width; nuova.height = tela.height; tela.replaceWith(nuova); } else contenitore.append(nuova);
+    tela = nuova;
+    return nuova;
+  }
+
+  function prepara(conGL) {
+    clearTimeout(attesa);
+    pennello = conGL ? pennelloGL(nuovaTela()) : null;
+    if (pennello) {
+      const mia = tela;
+      mia.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (mia !== tela) return;
+        pennello = null;
+        // se la scheda grafica non torna da sola si riparte con una tela nuova
+        attesa = setTimeout(() => prepara(true), ATTESA_RITORNO);
+      });
+      mia.addEventListener('webglcontextrestored', () => { if (mia === tela) prepara(true); });
+    } else pennello = pennello2D(nuovaTela(), documento);
+    colori = tavolozza(pennello?.minimo);
+    misura();
+  }
+
+  prepara(!soloTela);
+  if (finestra.ResizeObserver) {
+    new finestra.ResizeObserver((voci) => {
+      // pixel veri, senza arrotondamenti; se non tornano con la scala della pagina si misura a mano
+      const { devicePixelContentBoxSize: [esatta] = [], contentRect } = voci.at(-1);
+      if (esatta && Math.abs(esatta.inlineSize - contentRect.width * finestra.devicePixelRatio) < 2) adatta(esatta.inlineSize, esatta.blockSize); else misura();
+    }).observe(contenitore, { box: 'device-pixel-content-box' });
+  } else finestra.addEventListener('resize', misura);
+
+  return {
+    disegna(pixel) { ultimo.set(pixel); ridisegna(); },
+    luce(v) { luce = v; ridisegna(); },
+    posizione: (x, y) => inLed(r, x, y),
+    tipo: () => pennello?.tipo ?? 'in attesa',
+    get tela() { return tela; },
+  };
+}
+
+return { COLONNE, RIGHE, LED, COLORI, rettangolo, inLed, puntiPerLed, tavolozza, creaSchermo };
+})();
+const M_comandi = (() => {
+// Dita e inclinazione: qui si raccolgono i segnali grezzi, il nucleo ne ricava tocchi, levette e tasti.
+const GIU = 0, MOSSO = 1, SU = 2;
+
+/** L'angolo in alto a destra è della pagina: apre la pausa e il gioco non lo vede. */
+const nelTastoPausa = (x, y) => y < 12 && x > 74;
+
+/** Coda degli eventi [tipo, id, x, y] arrivati dall'ultimo passo. */
+function creaCodaDita() {
+  let coda = [];
+  const giu = new Map(); // id → ultimo evento di quel dito
+  const metti = (tipo, id, x, y) => { const e = [tipo, id, x, y]; coda.push(e); giu.set(id, e); };
+  return {
+    giu(id, x, y) { if (!giu.has(id)) metti(GIU, id, x, y); },
+    mosso(id, x, y) {
+      const prima = giu.get(id);
+      if (!prima) return;
+      if (prima[0] === MOSSO && coda.includes(prima)) { prima[2] = x; prima[3] = y; } else metti(MOSSO, id, x, y);
+    },
+    su(id, x, y) {
+      const prima = giu.get(id);
+      if (!prima) return;
+      metti(SU, id, x ?? prima[2], y ?? prima[3]);
+      giu.delete(id);
+    },
+    alzaTutte() { for (const id of [...giu.keys()]) this.su(id); },
+    svuota() { coda = []; giu.clear(); },
+    prendi() { const pronta = coda; coda = []; return pronta; },
+  };
+}
+
+/** Collega una tela alla coda; `posizione` traduce i pixel della pagina in LED. */
+function collegaDita(tela, { coda, posizione, pausa, tocco = () => {} }) {
+  const su = (e) => coda.su(e.pointerId, ...posizione(e.clientX, e.clientY));
+  tela.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    tocco();
+    if (e.button !== 0) return;
+    const [x, y] = posizione(e.clientX, e.clientY);
+    if (nelTastoPausa(x, y)) { pausa(); return; }
+    // il dito resta nostro anche se esce dalla tela
+    try { tela.setPointerCapture(e.pointerId); } catch { /* dito già sollevato */ }
+    coda.giu(e.pointerId, x, y);
+  });
+  tela.addEventListener('pointermove', (e) => coda.mosso(e.pointerId, ...posizione(e.clientX, e.clientY)));
+  tela.addEventListener('pointerup', su);
+  // un dito annullato arriva senza una posizione buona: vale l'ultima
+  tela.addEventListener('pointercancel', (e) => coda.su(e.pointerId));
+  tela.addEventListener('lostpointercapture', (e) => coda.su(e.pointerId));
+}
+
+const GRADI = 180 / Math.PI, FONDO_SCALA = 25, ZONA_MORTA = 3;
+
+/** Angolo dallo zero → da -1 a 1, con la zona morta tolta senza scalini. */
+function leva(gradi) {
+  const forza = (Math.abs(gradi) - ZONA_MORTA) / (FONDO_SCALA - ZONA_MORTA);
+  return forza <= 0 ? 0 : Math.sign(gradi) * Math.min(1, forza);
+}
+
+/** Inclinazione rispetto a come era tenuto il telefono alla partenza: destra e basso sono positivi. */
+function creaInclinazione() {
+  const valore = [0, 0];
+  let zero = null, ora = null;
+  return {
+    leggi(beta, gamma) {
+      if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return;
+      // si passa dalla direzione della gravità: gli angoli di Android saltano quando il telefono è dritto
+      const b = beta / GRADI, g = gamma / GRADI;
+      const lato = Math.asin(Math.sin(g) * Math.cos(b)) * GRADI;
+      const fronte = Math.atan2(Math.sin(b), Math.cos(b) * Math.cos(g)) * GRADI;
+      ora = [lato, fronte];
+      zero ??= ora;
+      valore[0] = leva(lato - zero[0]);
+      valore[1] = leva((fronte - zero[1] + 540) % 360 - 180);
+    },
+    // un telefono fermo non manda segnali: lo zero nuovo è l'ultima posizione letta
+    azzera() { zero = ora; valore[0] = valore[1] = 0; },
+    valore: () => valore,
+  };
+}
+
+return { nelTastoPausa, creaCodaDita, collegaDita, creaInclinazione };
+})();
+const M_suoni = (() => {
+// Suoni fatti di numeri: ogni campione si calcola una volta e poi si suona soltanto.
+// Effetto: [onda, frequenze, secondi, volume, 1 = scivola tra due frequenze / 0 = una dopo l'altra]
+const EFFETTI = Object.freeze({
+  coin: ['square', [988, 1319], 0.22, 0.25, 0], jump: ['square', [220, 660], 0.16, 0.25, 1],
+  shoot: ['saw', [1200, 200], 0.12, 0.22, 1], hit: ['noise', [900, 200], 0.12, 0.35, 1],
+  boom: ['noise', [1400, 60], 0.45, 0.5, 1], power: ['square', [523, 659, 784, 1047], 0.26, 0.25, 0],
+  click: ['triangle', [1000], 0.03, 0.3, 0], step: ['noise', [500], 0.03, 0.15, 0],
+  win: ['square', [523, 659, 784, 1047, 1319], 0.6, 0.25, 0], lose: ['saw', [440, 110], 0.6, 0.25, 1],
+});
+const FORZA = { square: 0.2, triangle: 0.35, saw: 0.2, noise: 0.3 };
+const VOCI_PER_FOTOGRAMMA = 16, VOCI_INSIEME = 8, RIPETIZIONE = 40, TRA_VIBRAZIONI = 80, BRANO_MASSIMO = 60;
+
+const mai = (o, k) => !Object.prototype.hasOwnProperty.call(o, k);
+const numero = (v) => typeof v === 'number' && Number.isFinite(v);
+const tra = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** Tiene solo le voci previste, con i numeri riportati nei limiti: tutto il resto sparisce. */
+function leggiVoci(ev) {
+  if (!Array.isArray(ev)) return [];
+  const buone = [];
+  for (const v of ev.slice(0, VOCI_PER_FOTOGRAMMA)) {
+    if (!Array.isArray(v)) continue;
+    const [nome, a, b, c, d] = v;
+    if (nome === 'sfx' && typeof a === 'string' && !mai(EFFETTI, a)) buone.push(['sfx', a]);
+    else if (nome === 'tone' && numero(a)) {
+      const hz = tra(a, 40, 8000);
+      buone.push(['tone', hz, numero(b) ? tra(b, 0.02, 2) : 0.1, onda(c), numero(d) ? tra(d, 40, 8000) : hz]);
+    } else if (nome === 'music' && a === null) buone.push(['music', null]);
+    else if (nome === 'music' && typeof a === 'string') buone.push(['music', a.slice(0, 2600), { bpm: numero(b?.bpm) ? tra(b.bpm, 30, 400) : 120, wave: onda(b?.wave) }]);
+    else if (nome === 'buzz' && numero(a)) buone.push(['buzz', Math.round(tra(a, 5, 60))]);
+    else if (nome === 'best' && numero(a) && a >= 0) buone.push(['best', Math.floor(a)]);
+    else if (nome === 'save' && a !== null && typeof a === 'object') buone.push(['save', a]);
+  }
+  return buone;
+}
+const onda = (v) => (typeof v === 'string' && !mai(FORZA, v) ? v : 'square');
+
+/** Aggiunge una nota dentro `a`, da `inizio`, con attacco e coda morbidi. */
+function scrivi(a, inizio, n, [forma, f, , volume, scivola], sr) {
+  let fase = 0, seme = 1, basso = 0, fermo = 0;
+  const attacco = Math.min(n / 4, 0.004 * sr), coda = Math.min(n / 3, 0.012 * sr);
+  for (let i = 0; i < n; i++) {
+    const u = i / n;
+    const hz = scivola ? f[0] + (f[1] - f[0]) * u : f[Math.min(f.length - 1, Math.floor(u * f.length))];
+    const prima = fase;
+    fase = (fase + hz / sr) % 1;
+    let v;
+    if (forma === 'square') v = fase < 0.5 ? 1 : -1;
+    else if (forma === 'saw') v = 2 * fase - 1;
+    else if (forma === 'triangle') v = 1 - 4 * Math.abs(fase - 0.5);
+    else {
+      if (fase < prima || i === 0) { seme = Math.imul(seme, 1103515245) + 12345 | 0; fermo = (seme >>> 16 & 32767) / 16383.5 - 1; }
+      basso += (fermo - basso) * 0.5;
+      v = basso;
+    }
+    a[inizio + i] = v * volume * Math.min(1, i / attacco) * Math.min(1, (n - 1 - i) / coda) * (1 - u) ** 0.7;
+  }
+}
+
+function sintetizza(ricetta, sr) {
+  const a = new Float32Array(Math.max(8, Math.round(ricetta[2] * sr)));
+  scrivi(a, 0, a.length, ricetta, sr);
+  return a;
+}
+
+const SEMITONI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
+/** «c#4» → 277,18; tutto ciò che non è una nota → 0. */
+function frequenza(nota) {
+  const m = /^([a-g])([#b]?)([0-8])$/.exec(String(nota).toLowerCase());
+  if (!m) return 0;
+  const alza = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+  return 440 * 2 ** ((SEMITONI[m[1]] + alza + 12 * (Number(m[3]) + 1) - 69) / 12);
+}
+
+/** Un giro completo di musica: ogni nota o pausa dura mezza battuta del metronomo. */
+function brano(note, { bpm = 120, wave = 'square' } = {}, sr = 24000) {
+  const n = Math.round(30 / tra(bpm, 30, 400) * sr);
+  const hz = note.trim().split(/\s+/).slice(0, Math.floor(BRANO_MASSIMO * sr / n)).map(frequenza);
+  if (!hz.some(Boolean)) return null;
+  const a = new Float32Array(hz.length * n), forma = onda(wave);
+  hz.forEach((f, i) => { if (f) scrivi(a, i * n, n, [forma, [f], 0, FORZA[forma] * 0.5, 0], sr); });
+  return a;
+}
+
+/** L'altoparlante della pagina. Senza audio resta muto e non disturba il gioco. */
+function creaSuoni({ Contesto, vibra = () => {}, ora = () => performance.now() } = {}) {
+  let ctx = null, uscita = null, acceso = true, sveglio = true, spegnimento = 0;
+  let musica = null, ultimaVibrazione = -Infinity;
+  const pronti = new Map(), recenti = new Map(), vive = [];
+
+  function buffer(campioni, sr) {
+    const b = ctx.createBuffer(1, campioni.length, sr);
+    b.copyToChannel(campioni, 0);
+    return b;
+  }
+
+  function apri() {
+    ctx = new Contesto({ latencyHint: 'interactive' });
+    uscita = ctx.createGain();
+    // tiene insieme le voci quando sono tante, senza gracchiare
+    const freno = ctx.createDynamicsCompressor();
+    freno.threshold.value = -10; freno.ratio.value = 12; freno.attack.value = 0.002; freno.release.value = 0.12;
+    uscita.connect(freno); freno.connect(ctx.destination);
+    for (const [nome, ricetta] of Object.entries(EFFETTI)) pronti.set(nome, buffer(sintetizza(ricetta, ctx.sampleRate), ctx.sampleRate));
+  }
+  if (Contesto) {
+    try { apri(); } catch (e) { ctx = null; console.warn('audio non disponibile: ' + e.message); }
+  }
+
+  function sfuma(verso, secondi = 0.02) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    uscita.gain.cancelScheduledValues(t);
+    uscita.gain.setValueAtTime(uscita.gain.value, t);
+    uscita.gain.linearRampToValueAtTime(verso, t + secondi);
+  }
+
+  function parti(b, giro = false) {
+    const sorgente = ctx.createBufferSource(), volume = ctx.createGain();
+    sorgente.buffer = b; sorgente.loop = giro;
+    sorgente.connect(volume); volume.connect(uscita);
+    sorgente.start();
+    return { sorgente, volume, fine: ctx.currentTime + b.duration };
+  }
+
+  function ferma(voce) {
+    const t = ctx.currentTime;
+    voce.volume.gain.setValueAtTime(1, t);
+    voce.volume.gain.linearRampToValueAtTime(0, t + 0.015);
+    voce.sorgente.stop(t + 0.02);
+  }
+
+  function breve(chiave, crea) {
+    if (!ctx || !acceso || ctx.state !== 'running') return;
+    const adesso = ora();
+    if (adesso - (recenti.get(chiave) ?? -Infinity) < RIPETIZIONE) return;
+    if (recenti.size > 200) recenti.clear();
+    recenti.set(chiave, adesso);
+    if (!pronti.has(chiave)) {
+      if (pronti.size > 80) for (const k of pronti.keys()) if (mai(EFFETTI, k)) { pronti.delete(k); break; }
+      pronti.set(chiave, crea());
+    }
+    for (let i = vive.length - 1; i >= 0; i--) if (vive[i].fine <= ctx.currentTime) vive.splice(i, 1);
+    if (vive.length >= VOCI_INSIEME) ferma(vive.shift());
+    vive.push(parti(pronti.get(chiave)));
+  }
+
+  function tono(hz, secondi, forma, fine) {
+    const f = [Math.round(hz), Math.round(fine)], s = Math.round(secondi * 100) / 100;
+    breve(`${f}|${s}|${forma}`, () => buffer(sintetizza([forma, f, s, FORZA[forma], 1], ctx.sampleRate), ctx.sampleRate));
+  }
+
+  function cambiaMusica(note, modo) {
+    if (!ctx) return;
+    const chiave = note === null ? '' : `${note}|${modo.bpm}|${modo.wave}`;
+    if (chiave === (musica?.chiave ?? '')) return;
+    if (musica) ferma(musica);
+    const campioni = note === null ? null : brano(note, modo);
+    musica = campioni ? { ...parti(buffer(campioni, 24000), true), chiave } : null;
+  }
+
+  function vibrazione(ms) {
+    const adesso = ora();
+    if (!sveglio || adesso - ultimaVibrazione < TRA_VIBRAZIONI) return;
+    ultimaVibrazione = adesso;
+    vibra(ms);
+  }
+
+  return {
+    /** Voci già passate da `leggiVoci`. */
+    suona(voci) {
+      for (const [nome, a, b, c, d] of voci) {
+        if (nome === 'sfx') breve(a);
+        else if (nome === 'tone') tono(a, b, c, d);
+        else if (nome === 'music') cambiaMusica(a, b);
+        else if (nome === 'buzz') vibrazione(a);
+      }
+    },
+    volume(si) { acceso = si; if (sveglio) sfuma(si ? 1 : 0); },
+    /** Pausa o pagina nascosta: prima si sfuma, poi si ferma il suono. */
+    sospendi() {
+      if (!sveglio) return;
+      sveglio = false;
+      if (!ctx) return;
+      sfuma(0);
+      clearTimeout(spegnimento);
+      spegnimento = setTimeout(() => { if (!sveglio) ctx.suspend().catch(() => {}); }, 60);
+    },
+    riprendi() {
+      sveglio = true;
+      if (!ctx) return;
+      clearTimeout(spegnimento);
+      if (ctx.state !== 'running') ctx.resume().catch(() => {}); // rifiutato prima del primo tocco: si riprova dopo
+      sfuma(acceso ? 1 : 0);
+    },
+    ferma() { cambiaMusica(null); },
+    stato: () => ctx?.state ?? 'assente',
+  };
+}
+
+return { EFFETTI, leggiVoci, sintetizza, frequenza, brano, creaSuoni };
+})();
+const M_presentatore = (() => {
+const { creaSchermo, LED } = M_schermo;
+const { creaCodaDita, creaInclinazione, collegaDita } = M_comandi;
+const { creaSuoni, leggiVoci } = M_suoni;
+// La pagina del gioco: fa partire il Worker, gli dà il tempo, mostra i suoi pixel e tiene pausa, record e guasti.
+
+const PASSO = 1 / 60, PASSI_MASSIMI = 5, ATTESA_MASSIMA = 1.2, ATTESA_AVVIO = 4;
+const NUMERO_MASSIMO = 999_999_999, SALVATAGGIO_MASSIMO = 4096;
+const FASI = ['title', 'play', 'level', 'over', 'win'];
+const COMANDI = ['drag', 'tap', 'swipe', 'stick', 'tilt', 'lr', 'a', 'ab'];
+const DIFFICOLTA = ['facile', 'normale', 'difficile'];
+/** Quanto è duro il gioco a livello normale, se il collaudo non ha trovato di meglio: il nucleo lo adatta alla difficoltà. */
+const TARATURA = { base: 0.15, secs: 90 };
+const LUCE_PAUSA = 0.1;
+const BLOCCATO = 'Questo gioco si è bloccato';
+
+const testo = (v, massimo) => (typeof v === 'string' ? v : '').slice(0, massimo);
+const intero = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(NUMERO_MASSIMO, Math.max(0, Math.floor(v))) : 0);
+const eOggetto = (v) => v !== null && typeof v === 'object';
+const haDifficolta = (v) => DIFFICOLTA.includes(v);
+
+function leggiMeta(m) {
+  return { title: testo(m?.title, 40), controls: Array.isArray(m?.controls) ? m.controls.filter((c) => COMANDI.includes(c)) : [] };
+}
+
+function leggiStato(st) {
+  return { phase: FASI.includes(st?.phase) ? st.phase : 'play', points: intero(st?.points), best: intero(st?.best),
+    lives: intero(st?.lives), level: intero(st?.level), time: intero(st?.time) };
+}
+
+/** Un guasto ha sempre questi cinque campi, corti: Android rifiuta i racconti oltre i 6000 caratteri. */
+function leggiGuasto({ messaggio, codice, riga, colonna, contesto }) {
+  let intorno = '';
+  try { intorno = typeof contesto === 'string' ? contesto : JSON.stringify(contesto) ?? ''; } catch { /* contesto non raccontabile */ }
+  return { messaggio: testo(messaggio, 400) || 'Errore senza spiegazione', codice: /^[EW]_[A-Z]{2,20}$/.test(codice) ? codice : 'E_RUNTIME',
+    riga: intero(riga) || null, colonna: intero(colonna) || null, contesto: intorno.slice(0, 1800) };
+}
+
+/** Il ritmo: un passo ogni sessantesimo di secondo, un solo messaggio in viaggio, e un guardiano se non torna. */
+function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazione = () => [0, 0],
+  quandoPronto = () => {}, quandoFotogramma = () => {}, quandoGuasto = () => {} }) {
+  let worker = null, fase = 'ferma', ferma = false, prima = null, resto = 0, atteso = 0, liberi = [];
+
+  function chiudi() {
+    if (worker) { worker.onmessage = worker.onerror = null; worker.terminate(); }
+    worker = null; fase = 'ferma';
+  }
+
+  function guasto(g) { chiudi(); quandoGuasto(leggiGuasto(g)); }
+
+  function riceve(m) {
+    if (!eOggetto(m)) return;
+    if (m.t === 'guasto') return guasto(m);
+    if (m.t === 'ready' && fase === 'avvio') { fase = 'pronta'; resto = 0; return quandoPronto(leggiMeta(m.meta)); }
+    if (m.t !== 'frame' || fase !== 'attesa' || !(m.buf instanceof ArrayBuffer) || m.buf.byteLength !== LED) return;
+    fase = 'pronta';
+    liberi.push(m.buf);
+    quandoFotogramma(new Uint8Array(m.buf), leggiVoci(m.ev), leggiStato(m.st));
+  }
+
+  function errore(e) {
+    e.preventDefault?.();
+    if (!e.message) return guasto({ codice: 'E_LOAD', messaggio: 'Il gioco non si è caricato' });
+    const riga = e.lineno - righe;
+    guasto({ codice: /SyntaxError/.test(e.message) ? 'E_SYNTAX' : 'E_RUNTIME', messaggio: e.message, riga, colonna: riga > 0 ? e.colno : 0 });
+  }
+
+  return {
+    avvia(inizio) {
+      chiudi();
+      ferma = false; resto = atteso = 0;
+      liberi = [new ArrayBuffer(LED), new ArrayBuffer(LED)];
+      try { worker = creaWorker(); } catch (e) { return guasto({ codice: 'E_LOAD', messaggio: 'Il gioco non si è caricato: ' + e.message }); }
+      const mio = worker;
+      mio.onmessage = (e) => { if (mio === worker) riceve(e.data); };
+      mio.onerror = (e) => { if (mio === worker) errore(e); };
+      fase = 'avvio';
+      mio.postMessage({ t: 'start', ...inizio });
+    },
+    tic(ora) {
+      let dt = prima === null ? 0 : (ora - prima) / 1000;
+      prima = ora;
+      if (ferma || fase === 'ferma') return;
+      if (fase === 'avvio' || fase === 'attesa') {
+        atteso += Math.min(dt, 0.1); // se si è fermata la pagina, la colpa non è del gioco
+        if (atteso > (fase === 'avvio' ? ATTESA_AVVIO : ATTESA_MASSIMA)) return guasto({ codice: 'E_LOOP', messaggio: BLOCCATO });
+      }
+      if (Math.abs(dt - PASSO) < 0.002) dt = PASSO; // assorbe il tremolio dello schermo
+      resto = Math.min(resto + dt, PASSI_MASSIMI * PASSO);
+      if (fase !== 'pronta') return;
+      const passi = Math.floor(resto / PASSO + 0.15); // un pelo in anticipo: a 120 Hz niente doppi salti
+      if (passi < 1) return;
+      resto -= passi * PASSO;
+      fase = 'attesa'; atteso = 0;
+      const buf = liberi.shift();
+      worker.postMessage({ t: 'step', steps: passi, dita: prendiDita(), tilt: inclinazione(), buf }, [buf]);
+    },
+    pausa(si) { ferma = si; resto = 0; },
+    chiudi,
+  };
+}
+
+/** Record, salvataggio e scelte di un gioco. Ogni valore rovinato torna da solo a quello di partenza. */
+function creaMemoria(archivio, chiave, avvisa = (t) => console.warn(t)) {
+  let dati = { record: 0, salvataggio: null, difficolta: 'normale', suono: true }, cambiata = false;
+  try {
+    const scritto = archivio.getItem(chiave) ?? '';
+    const v = scritto.length <= SALVATAGGIO_MASSIMO * 2 ? JSON.parse(scritto || '{}') : {};
+    if (eOggetto(v)) dati = { record: intero(v.record), salvataggio: eOggetto(v.salvataggio) ? v.salvataggio : null,
+      difficolta: haDifficolta(v.difficolta) ? v.difficolta : 'normale', suono: v.suono !== false };
+  } catch (e) { avvisa('ricordi del gioco illeggibili: ' + e.message); }
+  const cambia = (parte) => { dati = { ...dati, ...parte }; cambiata = true; };
+  return {
+    dati: () => dati,
+    record(n) {
+      if (intero(n) <= dati.record) return false;
+      cambia({ record: intero(n) });
+      return true;
+    },
+    salva(v) {
+      try {
+        const scritto = eOggetto(v) ? JSON.stringify(v) : undefined;
+        if (!scritto || scritto.length > SALVATAGGIO_MASSIMO) return false;
+        cambia({ salvataggio: JSON.parse(scritto) });
+        return true;
+      } catch { return false; } // giri infiniti o valori che non si possono scrivere
+    },
+    scegli({ difficolta, suono }) {
+      if (haDifficolta(difficolta)) cambia({ difficolta });
+      if (typeof suono === 'boolean') cambia({ suono });
+    },
+    scarica() {
+      if (!cambiata) return;
+      cambiata = false;
+      try { archivio.setItem(chiave, JSON.stringify(dati)); } catch (e) { avvisa('ricordi del gioco non salvati: ' + e.message); }
+    },
+  };
+}
+
+function leggiDati(d) {
+  const scheda = eOggetto(d?.scheda) ? d.scheda : {}, t = scheda.taratura;
+  const taratura = Number.isFinite(t?.base) && Number.isFinite(t?.secs) && t.secs > 0 ? { base: t.base, secs: t.secs } : TARATURA;
+  return { nome: testo(d?.nome, 60) || 'gioco', righe: intero(d?.righe), esempio: d?.esempio === true, taratura,
+    nato: Number.isSafeInteger(scheda.nato) && scheda.nato > 0 ? scheda.nato : null, seme: Number.isInteger(d?.seme) ? d.seme : null };
+}
+
+/** Dove un gioco tiene i ricordi: il momento della nascita distingue due giochi che si sono passati il nome. */
+const chiaveDi = ({ nome, esempio, nato }) => (esempio ? 'gold:esempio:' + nome : 'gold:' + nome + (nato ? ':' + nato : ''));
+
+function apriArchivio(finestra) {
+  try { return finestra.GOLD_ARCHIVIO; } catch { return null; } // memoria vietata: si gioca senza ricordi
+}
+
+/** Mette insieme la pagina vera. */
+function apriPagina(finestra) {
+  const documento = finestra.document, dati = leggiDati(finestra.GOLD_DATI);
+  const prendi = (id) => documento.getElementById(id);
+  const memoria = creaMemoria(apriArchivio(finestra), chiaveDi(dati));
+  const coda = creaCodaDita(), inclinazione = creaInclinazione();
+  const suoni = creaSuoni({
+    Contesto: finestra.AudioContext,
+    // prima del primo tocco il sistema la rifiuta comunque
+    vibra: (ms) => { if (finestra.navigator.userActivation?.hasBeenActive) finestra.navigator.vibrate?.(ms); },
+  });
+  const pannelli = { pausa: prendi('pausa'), guasto: prendi('guasto') };
+  let faseVista = 'title', puntiVisti = 0, difficoltaInCorso = '', ultimaScrittura = 0, apertoAlle = 0;
+  let recordDaDire = memoria.dati().record > 0; // si ridice a ogni apertura: l'altra volta GOLD poteva essere chiuso
+
+  const schermo = creaSchermo(prendi('schermo'), {
+    quandoCambia(r) {
+      const stile = documento.documentElement.style;
+      stile.setProperty('--led', r.led + 'px'); stile.setProperty('--x', r.x + 'px'); stile.setProperty('--y', r.y + 'px');
+    },
+  });
+
+  const partita = creaPartita({
+    creaWorker: () => finestra.GOLD_WORKER(),
+    righe: dati.righe, prendiDita: coda.prendi, inclinazione: inclinazione.valore,
+    quandoPronto(meta) {
+      
+      prendi('pausa-gioco').textContent = meta.title;
+      finestra.GOLD_PRONTO(meta.controls);
+      if (meta.title) documento.title = meta.title;
+    },
+    quandoFotogramma: mostra,
+    quandoGuasto: mostraGuasto,
+  });
+
+
+  function scarica() {
+    memoria.scarica();
+    if (recordDaDire) console.log('GOLD_RECORD:' + memoria.dati().record);
+    recordDaDire = false;
+  }
+
+  /** Chi lascia una partita da record se lo tiene, anche se non l'ha finita. */
+  function lascia() {
+    if (memoria.record(puntiVisti)) recordDaDire = true;
+    puntiVisti = 0;
+    scarica();
+  }
+
+  function ricomincia() {
+    lascia();
+    for (const p of Object.values(pannelli)) p.close();
+    coda.svuota(); inclinazione.azzera(); suoni.ferma(); suoni.riprendi();
+    faseVista = 'title';
+    const { record, salvataggio, difficolta } = memoria.dati();
+    difficoltaInCorso = difficolta;
+    schermo.luce(1);
+    partita.avvia({ seed: dati.seme ?? finestra.crypto.getRandomValues(new Uint32Array(1))[0], level: 1, best: record, save: salvataggio,
+      tune: dati.taratura, diff: difficolta });
+  }
+
+  function mostra(pixel, voci, st) {
+    schermo.disegna(pixel);
+    suoni.suona(voci);
+    for (const [nome, valore] of voci) {
+      if (nome === 'best' && memoria.record(valore)) recordDaDire = true;
+      if (nome === 'save') memoria.salva(valore);
+    }
+    puntiVisti = st.points;
+    if (st.phase !== faseVista) cambiaFase(st);
+  }
+
+  function cambiaFase(st) {
+    const finita = faseVista === 'over' || faseVista === 'win';
+    if (faseVista === 'title') inclinazione.azzera(); // lo zero è come si tiene il telefono quando si comincia davvero
+    faseVista = st.phase;
+    if (st.phase === 'over' || st.phase === 'win') {
+      prendi('voce').textContent = `${st.phase === 'win' ? 'Hai vinto' : 'Partita finita'}. Punti ${st.points}.`;
+      scarica();
+    } else {
+      prendi('voce').textContent = '';
+      if (finita && difficoltaInCorso !== memoria.dati().difficolta) ricomincia();
+    }
+  }
+
+  function apriPausa() {
+    if (pannelli.pausa.open || pannelli.guasto.open) return false;
+    partita.pausa(true);
+    coda.alzaTutte(); suoni.sospendi(); scarica();
+    prendi('nota').textContent = '';
+    schermo.luce(LUCE_PAUSA);
+    pannelli.pausa.showModal();
+    return true;
+  }
+
+  function continua() {
+    pannelli.pausa.close();
+    schermo.luce(1);
+    inclinazione.azzera(); suoni.riprendi();
+    partita.pausa(false);
+    if (faseVista !== 'play' && faseVista !== 'level' && difficoltaInCorso !== memoria.dati().difficolta) ricomincia();
+  }
+
+  function mostraGuasto(g) {
+    suoni.ferma(); suoni.sospendi(); lascia();
+    console.log('GOLD_GUASTO:' + JSON.stringify(g));
+    if (pannelli.pausa.open) pannelli.pausa.close();
+    prendi('guasto-titolo').textContent = g.codice === 'E_LOOP' ? BLOCCATO : g.codice === 'E_LOAD' ? 'Questo gioco non si apre' : 'Questo gioco ha un errore';
+    prendi('guasto-testo').textContent = dati.esempio ? 'Prova a ricominciare. I tuoi record sono al sicuro.'
+      : 'Prova a ricominciare. Se succede ancora, esci e chiedi a GOLD di ripararlo.';
+    schermo.luce(LUCE_PAUSA);
+    apertoAlle = finestra.performance.now();
+    pannelli.guasto.showModal();
+  }
+
+  function esci() { lascia(); console.log('GOLD_ESCI'); }
+
+  function scriviSuono() {
+    const { suono } = memoria.dati();
+    suoni.volume(suono);
+    prendi('suono').setAttribute('aria-checked', String(suono));
+    prendi('suono-stato').textContent = suono ? 'Acceso' : 'Spento';
+  }
+
+  const premi = (id, fai) => prendi(id).addEventListener('click', fai);
+  premi('continua', continua); premi('ricomincia', ricomincia); premi('esci', esci); premi('tasto-pausa', apriPausa);
+  // chi stava giocando tocca in fretta: il pannello del guasto aspetta un attimo prima di dargli retta
+  const conCalma = (fai) => () => { if (finestra.performance.now() - apertoAlle > 400) fai(); };
+  premi('guasto-ricomincia', conCalma(ricomincia)); premi('guasto-esci', conCalma(esci));
+  premi('suono', () => { memoria.scegli({ suono: !memoria.dati().suono }); memoria.scarica(); scriviSuono(); });
+  prendi('tasto-pausa').addEventListener('pointerdown', apriPausa);
+  prendi('difficolta').addEventListener('change', (e) => {
+    memoria.scegli({ difficolta: e.target.value }); memoria.scarica();
+    prendi('nota').textContent = memoria.dati().difficolta === difficoltaInCorso ? '' : 'Vale dalla prossima partita.';
+  });
+  // i pannelli li chiudiamo solo noi: chiusi dal browser lascerebbero il gioco fermo al buio
+  for (const p of Object.values(pannelli)) {
+    p.addEventListener('cancel', (e) => e.preventDefault());
+    // il dito che ha aperto la pausa non deve togliere il fuoco a «Continua»
+    p.addEventListener('mousedown', (e) => { if (!e.target.closest('button, label')) e.preventDefault(); });
+  }
+
+  finestra.GOLD_IPHONE = { inclinazione };
+  collegaDita(prendi('schermo'), { coda, posizione: schermo.posizione, pausa: apriPausa, tocco: suoni.riprendi });
+  for (const nome of ['contextmenu', 'selectstart', 'dragstart']) documento.addEventListener(nome, (e) => e.preventDefault());
+  // la cornice del fuoco serve a chi usa la tastiera, non al dito
+  const conTastiera = (si) => () => documento.documentElement.classList.toggle('tastiera', si);
+  finestra.addEventListener('keydown', conTastiera(true), true);
+  finestra.addEventListener('pointerdown', conTastiera(false), true);
+  finestra.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.repeat) return;
+    e.preventDefault();
+    if (pannelli.pausa.open) continua(); else apriPausa();
+  });
+  documento.addEventListener('visibilitychange', () => { if (documento.hidden) { apriPausa(); scarica(); } });
+  finestra.addEventListener('pagehide', lascia);
+
+  finestra.GOLD_INDIETRO = apriPausa; // con un pannello già aperto rende false: si esce
+  finestra.GOLD_PAUSA = () => { apriPausa(); };
+
+  for (const scelta of prendi('difficolta').querySelectorAll('input')) scelta.checked = scelta.value === memoria.dati().difficolta;
+  scriviSuono();
+  documento.fonts.load('1em Testo').catch(() => {}); // pronto prima della pausa; se manca c'è quello di riserva
+  ricomincia();
+  const giro = (ora) => {
+    finestra.requestAnimationFrame(giro);
+    partita.tic(ora);
+    if (ora - ultimaScrittura > 1000) { ultimaScrittura = ora; scarica(); }
+  };
+  finestra.requestAnimationFrame(giro);
+}
+
+if (typeof document !== 'undefined') apriPagina(window);
+
+return { leggiMeta, leggiStato, creaPartita, creaMemoria };
+})();
+})();</script>
+</body>
+</html>

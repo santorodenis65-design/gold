@@ -1,0 +1,1 @@
+Pyodide 314.0.8, licenza MPL-2.0. Il codice sorgente è su https://github.com/pyodide/pyodide
