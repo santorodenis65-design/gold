@@ -36,11 +36,12 @@ const unaVolta = (lavoro) => {
   };
 };
 
-export function creaApp({ nativo, caratteri, creaGold }) {
+/** vesti(pannello): chi disegna dietro alle schermate segue il pannello senza che la regia lo conosca. */
+export function creaApp({ nativo, caratteri, creaGold, vesti = (p) => p }) {
   const id = (n) => document.getElementById(n);
   const radice = id('viste');
   const avvisa = creaAvviso(radice);
-  const pannello = creaPannello({ tela: id('led'), annuncio: id('annuncio'), ora: id('ora'), caratteri });
+  const pannello = vesti(creaPannello({ tela: id('led'), annuncio: id('annuncio'), ora: id('ora'), caratteri }));
   const fogli = creaFogli(radice, { cambiato: () => { if (riga) aggiorna(); }, fuori: () => [riga?.nodo, id('voci')].filter(Boolean) });
   const guasto = (errore) => {
     console.error(errore);
@@ -172,6 +173,7 @@ export function creaApp({ nativo, caratteri, creaGold }) {
     if (evento.tipo === 'inviata') {
       pannello.pensa(viva.modo);
       turno('conversazione', true);
+      pannello.giro?.();
     } else if (evento.tipo === 'testo') pannello.parla(viva.modo, evento.testo.length);
     else if (PENSA.has(evento.tipo)) {
       // nella Fusione due AI lavorano insieme: mentre una scrive, l'altra che pensa non deve spegnere la voce
@@ -226,6 +228,9 @@ export function creaApp({ nativo, caratteri, creaGold }) {
     const { chi } = preferenze.ora();
     const { conversazione, viva } = sessione.stato();
     const mostrata = suPython() ? 'python' : vista;
+    document.body.dataset.vista = mostrata;
+    id('titolo').textContent = { giochi: 'Giochi', opzioni: 'Opzioni' }[vista] ?? '';
+    pannello.sezione?.(vista);
     for (const nodo of radice.querySelectorAll(':scope > .vista')) nodo.hidden = nodo.dataset.nome !== mostrata;
     for (const b of id('voci').children) {
       const scelta = b.dataset.nome === vista;
@@ -369,6 +374,7 @@ export function creaApp({ nativo, caratteri, creaGold }) {
       costruisci();
       frenaTocchi();
       await riprendi(letto?.acceso_da);
+      pannello.segui?.(gold.memoria, avvisa);
       parla.mostra(sessione.stato(), { tipo: 'cambiata' });
       aggiorna();
       ascolta();

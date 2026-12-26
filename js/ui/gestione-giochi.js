@@ -61,6 +61,7 @@ export function collegaGiochi({ nativo, caratteri, fogli, avvisa, prova, pannell
     vista.nascita(lavoro);
     pannello.pensa(chi);
     nativo.chiama('turno', { id: 'gioco', attivo: true }).catch(console.error);
+    pannello.giro?.();
     const avviso = (passo) => {
       if (lavoro?.mio !== mio) return; // un passo arrivato tardi non riapre un lavoro finito
       lavoro = { ...lavoro, passi: dopoPasso(lavoro.passi, passo) };

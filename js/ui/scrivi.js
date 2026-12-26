@@ -72,6 +72,7 @@ export function creaScrivi(su) {
     campo.style.height = `${Math.min(132, Math.max(ALTEZZA, campo.scrollHeight))}px`;
     invia.disabled = !occupata && vuoto() && !riga.vuoto;
     invia.textContent = occupata ? 'Ferma' : riga.tasto;
+    invia.dataset.fa = occupata ? 'ferma' : 'manda';
   };
   const invita = (testo) => {
     campo.placeholder = testo;

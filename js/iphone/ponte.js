@@ -4,6 +4,7 @@ import { creaCabina } from './cabina.js';
 import { creaChiavi } from './chiavi.js';
 import { DATI_NON_VALIDI, Errore, INTERNO, creaDeposito } from './comune.js';
 import { mostraAvviso } from './dialoghi.js';
+import { preparaGesti } from './gesti.js';
 import { creaLavoratore } from './lavoratore.js';
 import { creaMotore } from './motore.js';
 import { creaPromemoria } from './promemoria.js';
@@ -98,6 +99,7 @@ addEventListener('keydown', (e) => {
 });
 setInterval(() => { if (!document.hidden && !cabina.aperta()) promemoria.giro().catch(console.error); }, 2000);
 seguiTastiera(evento);
+preparaGesti(document.getElementById('viste'), document.getElementById('voci'));
 preparaSuono();
 invitaAInstallare();
 navigator.storage?.persist?.().catch(() => {}); // chiede a Safari di non buttare via i dati

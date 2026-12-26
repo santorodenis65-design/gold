@@ -1,100 +1,142 @@
-// L'accensione di GOLD su iPhone: due serpenti di LED disegnano la cornice, poi il nome e il benvenuto. Un tocco la salta.
-(() => {
-  'use strict';
-  const RIGHE = 44, COLONNE = 58, DURATA = 3600, CODA = 26;
-  const VERDE = '#39ff14', ORO = '#f5d36b', SPENTO = '#0a100a';
-  const COLORI = ['#ff2d3f', '#ff8a1f', '#ffcf33', '#39ff14', '#22e6ff', '#2f7bff', '#a24bff', '#ff4fc3', '#f4f7ff'];
-  if (sessionStorage.getItem('gold.acceso') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+// L'accensione di GOLD su iPhone: due serpenti girano attorno al nucleo e lo caricano, poi ci si tuffano, esplode, e dall'esplosione nasce il nome.
+// Il nucleo è quello delle schermate: qui si dice solo dove sta e quanto è acceso. Un tocco la salta.
+
+import { LUNGO, creaPelle, stendi } from './scena/serpente.js';
+
+const CARICA = 1650, TUFFO = 560, SCOPPIO = 480, NOME = 1500; // millisecondi
+const ASPETTA = 1500; // le immagini del nucleo: di più non si aspetta, si parte senza
+const MAI_PARTITA = 8000; // la prima volta la pagina può arrivare piano
+const ORO = '#f5d36b';
+const COLORI = ['#ff2d3f', '#ff8a1f', '#ffcf33', '#39ff14', '#22e6ff', '#2f7bff', '#a24bff', '#ff4fc3', '#f4f7ff'];
+const dolce = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+const fuori = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+
+/** I LED accesi di una parola in caratteri 5×7: [colonna, riga, lettera]. */
+const parola = (caratteri, testo) => [...testo].flatMap((segno, n) => (caratteri[segno] ?? []).flatMap((linea, r) => [...linea].flatMap((acceso, c) => (acceso === '1' ? [[n * 6 + c, r, n]] : []))));
+
+/** Un LED acceso, con la sua luce che sfuma: si disegna una volta per colore. */
+function luciola(colore) {
+  const tela = Object.assign(document.createElement('canvas'), { width: 96, height: 96 }), penna = tela.getContext('2d');
+  const tondo = (raggio, da, x, tinte) => {
+    const g = penna.createRadialGradient(x, x, da, 48, 48, raggio);
+    tinte.forEach(([dove, tinta]) => g.addColorStop(dove, tinta));
+    penna.fillStyle = g;
+    penna.beginPath(); penna.arc(48, 48, raggio, 0, 7); penna.fill();
+  };
+  tondo(48, 12, 48, [[0, `${colore}66`], [1, `${colore}00`]]);
+  tondo(20, 0, 44, [[0, '#ffffff'], [0.45, colore], [1, colore]]);
+  return tela;
+}
+
+/** La strada di un serpente: gira attorno al nucleo e, da `tuffo` in poi, ci cade dentro a spirale. */
+const orbita = (cx, cy, raggio, da, tuffo) => (s) => {
+  const cade = tuffo === null ? 0 : dolce((s - tuffo) / 520);
+  const r = (raggio + 6 * Math.sin(s / 16)) * (1 - cade), a = da + s / raggio + cade * 2.4;
+  return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
+};
+
+async function parti() {
+  document.body.classList.add('accende');
+  const velo = Object.assign(document.createElement('div'), { className: 'accensione' }), tela = document.createElement('canvas');
+  velo.append(tela);
+  document.body.append(velo);
+  let finita = false, inizio = 0, corsa = 0, prima = 0, tuffo = null, scritte = null, scade = 0;
+  const nata = performance.now(), luci = new Map(COLORI.concat(ORO, '#fff3c4').map((c) => [c, luciola(c)])), pelli = ['oro', 'verde'].map((t) => creaPelle(t));
+
+  const chiudi = () => {
+    if (finita) return;
+    finita = true;
+    delete globalThis.GOLD_REGIA; // da qui il nucleo va da solo al suo posto
+    document.body.classList.remove('accende');
+    clearTimeout(scade);
+    removeEventListener('keydown', chiudi, true);
+    velo.classList.add('via');
+    setTimeout(() => {
+      velo.remove();
+      for (const t of [tela, ...pelli.map((p) => p.tela), ...luci.values()]) t.width = 0; // la memoria serve all'AI
+    }, 420);
+  };
+  velo.addEventListener('click', chiudi);
+  addEventListener('keydown', chiudi, { once: true, capture: true });
+  const entro = (ms) => { clearTimeout(scade); scade = setTimeout(chiudi, ms); }; // la pagina torna anche se i fotogrammi non arrivano
+  entro(MAI_PARTITA);
+
+  const penna = tela.getContext('2d'), punti = Math.min(devicePixelRatio, 2);
+  const led = (x, y, raggio, colore, luce) => {
+    penna.globalAlpha = luce;
+    penna.drawImage(luci.get(colore), x - raggio * 2.4, y - raggio * 2.4, raggio * 4.8, raggio * 4.8);
+  };
+
+  /** Ogni LED del nome parte dal centro dell'esplosione e vola al suo posto. */
+  function scrivi(ms, w, h) {
+    if (!scritte) return;
+    const passo = Math.min(w / 29, h / 20), sinistra = w / 2 - 11 * passo, alto = h / 2 - 6 * passo, p = passo * 0.42;
+    scritte.nome.forEach(([c, r], i) => {
+      const k = fuori((ms - (i % 13) * 14) / 520);
+      if (k <= 0) return;
+      const curva = (1 - k) * Math.sin(i * 2.4) * w * 0.4;
+      led(w / 2 + (sinistra + c * passo - w / 2) * k + curva, h / 2 + (alto + r * passo - h / 2) * k + curva * 0.5, passo * 0.38, k > 0.97 ? ORO : '#fff3c4', Math.min(1, k * 2));
+    });
+    scritte.ciao.forEach(([c, r, n]) => {
+      const k = dolce((ms - 480 - n * 55) / 160);
+      if (k > 0) led(w / 2 - 26 * p + c * p, alto + 9 * passo + r * p + (1 - k) * 14, p * 0.38, COLORI[n], k);
+    });
+  }
+
+  function lampo(quanto, w, h) {
+    if (quanto <= 0) return;
+    const g = penna.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.6);
+    g.addColorStop(0, `rgba(255,244,205,${0.75 * quanto})`);
+    g.addColorStop(0.35, `rgba(245,211,107,${0.22 * quanto})`);
+    g.addColorStop(1, 'rgba(245,211,107,0)');
+    penna.globalAlpha = 1;
+    penna.fillStyle = g;
+    penna.fillRect(0, 0, w, h);
+  }
+
+  function serpenti(ora, cx, cy, raggio) {
+    const spento = tuffo === null ? Infinity : tuffo + 480;
+    pelli.forEach((pelle, i) => stendi(penna, pelle, orbita(cx, cy, raggio, i * Math.PI - 1.2, tuffo), corsa, { ora: ora + i * 600, scala: (raggio * 2.7) / LUNGO,
+      luce: (s) => (s < 0 || s > spento ? 0 : Math.min(1, s / 60)) }));
+  }
+
+  /** Chiamata dalla scena a ogni fotogramma: → dove sta il nucleo e quanto è acceso, null finché non si comincia. */
+  globalThis.GOLD_REGIA = ({ ora, pronto }) => {
+    if (!inizio && !((pronto && scritte) || ora - nata > ASPETTA)) return null;
+    if (!inizio) { inizio = ora; entro(CARICA + TUFFO + SCOPPIO + NOME + 1500); }
+    prima ||= ora;
+    const t = ora - inizio, w = innerWidth, h = innerHeight, cx = w / 2, cy = h / 2, raggio = Math.min(w, h, 620) * 0.36, v = t - CARICA;
+    if (v >= 0) tuffo ??= corsa;
+    corsa += Math.min(0.1, (ora - prima) / 1000) * (v >= 0 ? 1500 : 220 + 380 * dolce(t / CARICA));
+    prima = ora;
+    const [largo, alto] = [Math.round(w * punti), Math.round(h * punti)];
+    if (tela.width !== largo || tela.height !== alto) Object.assign(tela, { width: largo, height: alto });
+    penna.setTransform(punti, 0, 0, punti, 0, 0);
+    penna.globalAlpha = 1;
+    penna.clearRect(0, 0, w, h);
+    if (v < TUFFO) {
+      serpenti(ora, cx, cy, raggio);
+      const c = dolce(t / CARICA), stringe = dolce(v / TUFFO);
+      return { x: cx, y: cy, r: raggio * (0.5 + 1.1 * c - 0.75 * stringe), vita: 1.15 * c + 0.5 * stringe, forza: c * (0.7 + 0.5 * stringe), luce: Math.min(1, 0.45 + t / 700) /* da qui parte anche l'immagine d'avvio di iOS */, onda: v < 0 ? ((t / 1100) % 1.6) * 0.8 : 0 };
+    }
+    const s = v - TUFFO;
+    if (s > SCOPPIO + NOME) { chiudi(); return null; }
+    lampo(1 - s / 300, w, h);
+    scrivi(s - 180, w, h);
+    const k = fuori(s / SCOPPIO), cala = dolce((s - 350) / 900);
+    return { x: cx, y: cy, r: raggio * 0.85 + Math.hypot(w, h) * 0.62 * k, vita: 2 - 0.9 * cala, forza: 1 - 0.8 * cala, luce: 1 - 0.68 * cala, onda: 0.02 + s / 700 };
+  };
+
+  const caratteri = await (await fetch('comune/caratteri5x7.json')).json();
+  scritte = { nome: parola(caratteri, 'GOLD'), ciao: parola(caratteri, 'BENVENUTO') };
+}
+
+if (!sessionStorage.getItem('gold.acceso') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   sessionStorage.setItem('gold.acceso', '1');
-
-  /** Le celle accese di una parola in caratteri 5×7: [colonna, riga, lettera]. */
-  function parola(caratteri, testo, grande) {
-    const celle = [];
-    [...testo].forEach((segno, n) => (caratteri[segno] ?? []).forEach((linea, r) => [...linea].forEach((acceso, c) => {
-      if (acceso !== '1') return;
-      for (let i = 0; i < grande * grande; i++) celle.push([(n * 6 + c) * grande + (i % grande), r * grande + Math.floor(i / grande), n]);
-    })));
-    return { celle, larga: (testo.length * 6 - 1) * grande };
-  }
-
-  /** Il giro della cornice, cella per cella, dall'angolo in alto a sinistra. */
-  function cornice(x, y, w, h) {
-    const giro = [];
-    for (let i = 0; i < w; i++) giro.push([x + i, y]);
-    for (let i = 1; i < h; i++) giro.push([x + w - 1, y + i]);
-    for (let i = w - 2; i >= 0; i--) giro.push([x + i, y + h - 1]);
-    for (let i = h - 2; i > 0; i--) giro.push([x, y + i]);
-    return giro;
-  }
-
-  async function parti() {
-    const velo = Object.assign(document.createElement('div'), { className: 'accensione' });
-    const tela = document.createElement('canvas');
-    velo.append(tela);
-    document.body.append(velo);
-    const caratteri = await (await fetch('comune/caratteri5x7.json')).json();
-    const passo = Math.max(3, Math.floor(Math.min(innerHeight / RIGHE, innerWidth / COLONNE) * devicePixelRatio));
-    tela.width = innerWidth * devicePixelRatio;
-    tela.height = innerHeight * devicePixelRatio;
-    const penna = tela.getContext('2d', { alpha: false });
-    const colonne = Math.floor(tela.width / passo), righe = Math.floor(tela.height / passo);
-    const margine = [(tela.width - colonne * passo) / 2, (tela.height - righe * passo) / 2];
-    const led = (x, y, colore, luce = 1) => {
-      if (x < 0 || y < 0 || x >= colonne || y >= righe) return;
-      penna.globalAlpha = luce;
-      penna.fillStyle = colore;
-      penna.beginPath();
-      penna.arc(margine[0] + (x + 0.5) * passo, margine[1] + (y + 0.5) * passo, passo * 0.4, 0, 7);
-      penna.fill();
-    };
-    const grande = colonne >= 76 ? 3 : colonne >= 52 ? 2 : 1;
-    const nome = parola(caratteri, 'GOLD', grande), ciao = parola(caratteri, 'BENVENUTO', 1);
-    const mezzo = (larga) => Math.round((colonne - larga) / 2), alto = Math.round((righe - 7 * grande - 10) / 2);
-    const w = Math.min(colonne - 2, Math.max(nome.larga, ciao.larga) + 12), giro = cornice(mezzo(w), alto - 5, w, 7 * grande + 20);
-    const inizio = performance.now();
-    let finita = false;
-    penna.fillStyle = '#000';
-    penna.fillRect(0, 0, tela.width, tela.height);
-    for (let y = 0; y < righe; y++) for (let x = 0; x < colonne; x++) led(x, y, SPENTO);
-    const fondo = document.createElement('canvas'); // i LED spenti si disegnano una volta sola
-    fondo.width = tela.width;
-    fondo.height = tela.height;
-    fondo.getContext('2d').drawImage(tela, 0, 0);
-
-    const chiudi = () => {
-      if (finita) return;
-      finita = true;
-      velo.classList.add('via');
-      setTimeout(() => velo.remove(), 320);
-    };
-    velo.addEventListener('click', chiudi);
-    addEventListener('keydown', chiudi, { once: true, capture: true });
-    setTimeout(chiudi, DURATA + 1500); // anche se i fotogrammi non arrivano
-
-    const disegna = (ora) => {
-      const t = ora - inizio;
-      if (finita) return;
-      if (t > DURATA) return chiudi();
-      requestAnimationFrame(disegna);
-      penna.globalAlpha = 1;
-      penna.drawImage(fondo, 0, 0);
-      const testa = (Math.max(0, t) / 1500) * giro.length;
-      [[0, VERDE], [giro.length / 2, ORO]].forEach(([da, colore]) => {
-        for (let i = 0; i < CODA; i++) {
-          if (testa - i < 0) break;
-          const [x, y] = giro[Math.floor(da + testa - i) % giro.length];
-          led(x, y, colore, 1 - i / CODA);
-        }
-      });
-      const quante = Math.max(0, (t - 500) / 900) * nome.larga;
-      for (const [x, y] of nome.celle) if (x < quante) led(mezzo(nome.larga) + x, alto + y, x > quante - 2 ? '#fff' : ORO);
-      for (const [x, y, n] of ciao.celle) if (t > 1500 + n * 90) led(mezzo(ciao.larga) + x, alto + 7 * grande + 4 + y, COLORI[n]);
-      return undefined;
-    };
-    requestAnimationFrame(disegna);
-  }
-  addEventListener('DOMContentLoaded', () => parti().catch((errore) => {
+  parti().catch((errore) => {
     console.error(errore);
+    delete globalThis.GOLD_REGIA;
+    document.body.classList.remove('accende');
     document.querySelector('.accensione')?.remove();
-  }));
-})();
+  });
+}

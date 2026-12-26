@@ -98,7 +98,8 @@ function tassello(documento, tinta, livello, passo) {
     for (let x = 0; x < passo; x++) {
       const luce = profilo(Math.hypot(x - centro, y - centro) * scala) * forza;
       const [r, g, b] = colore(tinta, luce);
-      immagine.data.set([r, g, b, 255], (y * passo + x) * 4);
+      const piena = Math.max(r, g, b); // il buio attorno alla luce è trasparente: sul nero è identico, e lascia vedere ciò che sta dietro
+      if (piena > 0) immagine.data.set([(r * 255) / piena, (g * 255) / piena, (b * 255) / piena, piena], (y * passo + x) * 4);
     }
   }
   penna.putImageData(immagine, 0, 0);
@@ -107,7 +108,7 @@ function tassello(documento, tinta, livello, passo) {
 
 /** Disegna i LED su una tela larga quanto lo schermo: 39 LED più mezzo passo di margine per lato. */
 export function creaPennello(tela, righe) {
-  const penna = tela.getContext('2d', { alpha: false });
+  const penna = tela.getContext('2d');
   const pronti = new Map();
   let passo = 0;
 
@@ -124,11 +125,8 @@ export function creaPennello(tela, righe) {
   const dipingi = (colonna, riga, tinta, livello) => {
     const x = passo / 2 + colonna * passo;
     const y = riga * passo;
-    if (livello === 0) {
-      penna.fillStyle = '#000';
-      penna.fillRect(x, y, passo, passo);
-      return;
-    }
+    penna.clearRect(x, y, passo, passo);
+    if (livello === 0) return;
     const chiave = `${tinta}${livello}`;
     if (!pronti.has(chiave)) pronti.set(chiave, tassello(tela.ownerDocument, tinta, livello, passo));
     penna.drawImage(pronti.get(chiave), x, y);

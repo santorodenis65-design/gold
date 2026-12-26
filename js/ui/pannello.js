@@ -33,7 +33,8 @@ export function creaPannello({ tela, annuncio, ora, caratteri }) {
 
   return Object.freeze({
     riposo: () => mostra('riposo'),
-    pensa: (chi) => mostra('pensa', { chi }),
+    /** conOra: sui LED resta l'ora, perché che cosa succede lo mostra già il serpente attorno allo schermo. */
+    pensa: (chi, conOra = false) => mostra('pensa', { chi, conOra }),
     parla(chi, quanti) {
       volto.sente(quanti, performance.now());
       mostra('parla', { chi });

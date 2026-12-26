@@ -1,0 +1,158 @@
+/* GOLD con le misure e i modi dell'iPhone: barra sospesa, vetro, fogli che salgono, elenchi a riquadri, bolle. I LED, il nucleo e il serpente restano quelli di GOLD. */
+:root {
+  --testo: #f4f1e8; --quieto: #a8a498; --spento: #35322a; --fondo-codice: #15130e; --bianco: #fff;
+  --lato: 16px; --carta: #1a1813; --vetro: rgb(255 246 220 / .09); --filo: rgb(255 246 220 / .13); --molla: cubic-bezier(.32, .72, 0, 1);
+  --alto-led: calc(17 * var(--led)); --sopra-viste: 6px;
+}
+body, .uscita .voce, .uscita .nota-console, .domanda-gold { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+body { letter-spacing: -.01em; }
+
+/* ---- in alto: grande all'inizio, poi piccolo come una barra di iOS ---- */
+#pannello { position: relative; height: var(--alto-led); }
+#pannello canvas { height: auto; margin: 0 auto; }
+#viste { margin-top: var(--sopra-viste); }
+#titolo { position: absolute; left: var(--lato); top: 0; margin: 0; font-size: 34px; line-height: 44px; letter-spacing: -.02em; font-weight: 700; color: var(--bianco); }
+#titolo:empty { display: none; }
+body.basso { --alto-led: 44px; }
+body.basso #pannello { height: 44px; }
+body.basso #pannello canvas { width: calc(var(--largo) * .42); padding-top: 3px; }
+body:is([data-vista="giochi"], [data-vista="opzioni"]) #pannello canvas { margin-right: 10px; }
+body.basso[data-vista="parla"] { --sopra-viste: -44px; } /* i LED stanno tra i due tasti della conversazione */
+.testata { min-height: 44px; }
+#viste, .scorre { touch-action: pan-y; } /* di lato il dito cambia sezione */
+
+/* ---- tasti tondi e capsule, chiari come il vetro ma senza sfocatura: quella la rifarebbe la grafica a ogni fotogramma ---- */
+.testata .voce, .giu { min-height: 40px; padding: 0 16px; border: .5px solid var(--filo); border-radius: 22px; background: var(--vetro); color: var(--bianco); font-size: 15px; line-height: 38px; }
+.vista[data-nome="parla"] .testata .voce, .foglio > .testata .voce { position: relative; width: 44px; min-width: 44px; height: 44px; padding: 0; font-size: 0; line-height: 0; }
+.vista[data-nome="parla"] .testata .voce::before, .foglio > .testata .voce::before, .scrivi .invia::before, .vista .giu::before, #voci button::before, .idea::after {
+  content: ""; display: block; background: currentColor; -webkit-mask: var(--icona) center / contain no-repeat; mask: var(--icona) center / contain no-repeat;
+}
+.vista[data-nome="parla"] .testata .voce::before, .foglio > .testata .voce::before, .scrivi .invia::before, .vista .giu::before { position: absolute; inset: 0; margin: auto; }
+.vista[data-nome="parla"] .testata .voce::before { width: 19px; height: 19px; --icona: var(--i-elenco); }
+.vista[data-nome="parla"] .testata .voce + .voce::before { --icona: var(--i-nuova); }
+.foglio > .testata .voce::before { width: 15px; height: 15px; --icona: var(--i-chiudi); }
+.giu { width: 44px; min-width: 44px; height: 44px; padding: 0; background: rgb(38 35 27 / .9); font-size: 0; }
+.vista .giu::before { width: 17px; height: 17px; transform: rotate(180deg); --icona: var(--i-su); }
+.scorre:has(> .inizio) ~ .giu { display: none; }
+
+/* ---- la barra delle sezioni, sospesa a portata di pollice ---- */
+.con-nucleo #voci {
+  align-self: center; gap: 2px; width: min(300px, 100% - 72px); margin: 4px 0 calc(22px + var(--sotto) * .25); padding: 4px;
+  border: .5px solid var(--filo); border-radius: 32px; background: var(--vetro);
+}
+#voci button { height: 52px; border-radius: 27px; font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: 0; color: var(--quieto); }
+#voci button::before { width: 25px; height: 23px; margin: 0 auto 3px; }
+#voci [data-nome="parla"]::before { --icona: var(--i-parla); }
+#voci [data-nome="giochi"]::before { --icona: var(--i-giochi); }
+#voci [data-nome="opzioni"]::before { --icona: var(--i-opzioni); }
+#voci button[aria-current] { background: rgb(255 246 220 / .12); color: var(--oro); }
+#voci .scelta::after { display: none; }
+.con-nucleo #firma { bottom: calc(3px + var(--sotto) * .2); font-size: 11px; }
+
+/* ---- chi risponde, e la riga in cui si scrive ---- */
+.fila { display: none; }
+.chi { flex-wrap: nowrap; gap: 0; margin: 4px 12px 0; padding: 3px; border-radius: 20px; background: rgb(255 246 220 / .06); }
+.chi button { flex: 1 1 auto; min-height: 34px; padding: 0 4px; border-radius: 17px; font-size: 14px; font-weight: 500; letter-spacing: -.02em; }
+.chi button::before { content: ""; position: absolute; inset: -5px 0; } /* si tocca anche poco fuori */
+.chi button[aria-checked="true"] { background: rgb(255 246 220 / .15); font-weight: 600; }
+.chi .scelta::after { display: none; }
+.chi button[aria-checked="true"].due { color: transparent; background: linear-gradient(90deg, var(--oro), var(--verde)) text, rgb(255 246 220 / .15); -webkit-background-clip: text, border-box; background-clip: text, border-box; }
+.scrivi { grid-template-columns: 30px 1fr auto; margin: 8px 12px 6px; padding: 1px 5px 1px 14px; border: .5px solid var(--filo); border-radius: 24px; background: var(--vetro); }
+.scrivi .segno { width: 22px; margin-bottom: 18px; }
+.scrivi .cursore { display: none; }
+.scrivi textarea { font-size: 17px; }
+.scrivi textarea:not(:focus)::placeholder { padding-left: 0; }
+.scrivi .invia { width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 4px 0; padding: 0; border-radius: 18px; background: var(--oro); color: #1b1400; font-size: 0; line-height: 0; position: relative; }
+.scrivi .invia::before { width: 18px; height: 18px; --icona: var(--i-su); }
+.scrivi .invia::after { content: ""; position: absolute; inset: -6px; }
+.scrivi .invia[data-fa="ferma"]::before { width: 13px; height: 13px; --icona: var(--i-ferma); }
+.scrivi .invia:disabled { background: var(--vetro); color: var(--quieto); }
+.segni { margin-top: 4px; }
+
+/* ---- la conversazione: le tue parole in una bolla, quelle di GOLD per esteso ---- */
+.vista .scorre { padding-top: 6px; }
+.domanda { display: flex; justify-content: flex-end; padding: 6px 0 14px 48px; font-weight: 500; font-size: 17px; line-height: 1.35; }
+.domanda img { display: none; }
+.domanda .detto { padding: 9px 15px 10px; border-radius: 21px 21px 6px 21px; background: var(--oro); color: #1b1400; }
+.scambio { padding-bottom: 22px; }
+.codice { margin-inline: 0; border-radius: 16px; overflow: hidden; }
+.codice figcaption, .codice pre { padding-inline: 14px; }
+.inizio { gap: 0; }
+.inizio .banner { margin: 0 0 16px; font-size: 16px; line-height: 1.42; }
+.inizio .primo { align-self: stretch; margin: 0 0 18px; }
+.pieno { min-height: 50px; border-radius: 25px; font-weight: 600; }
+.idea { grid-template-columns: 1fr 12px; align-items: center; min-height: 50px; padding: 0 16px; background: var(--carta); font-size: 16px; line-height: 1.3; }
+.idea img { display: none; }
+.idea::after { width: 8px; height: 12px; justify-self: end; color: var(--quieto); opacity: .7; --icona: var(--i-avanti); }
+.idea + .idea { border-top: .5px solid var(--filo); }
+:not(.idea) + .idea, .idea:first-child { border-radius: 24px 24px 0 0; }
+.idea:last-child { border-radius: 0 0 24px 24px; }
+.idea:active { background: #2a261c; color: var(--testo); }
+
+/* ---- elenchi a riquadri, come nelle Impostazioni ---- */
+.reparto { margin: 30px 16px 8px; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; }
+.scaffale { margin-bottom: 8px; }
+.vista[data-nome="giochi"] .reparto { margin-inline: 0; }
+:is(.gruppo, .lista) > .riga { position: relative; gap: 12px; min-height: 60px; padding: 6px 16px; background: var(--carta); }
+:is(.gruppo, .lista) > .riga > .principale { min-height: 0; padding: 5px 0; line-height: 1.3; }
+.principale small { font-size: 14px; line-height: 1.35; }
+:is(.gruppo, .lista) > .riga + .riga::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--filo); }
+:is(.gruppo, .lista) > .riga:first-child, .gruppo > :not(.riga) + .riga { border-top-left-radius: 26px; border-top-right-radius: 26px; }
+:is(.gruppo, .lista) > .riga:not(:has(+ .riga)) { border-bottom-left-radius: 26px; border-bottom-right-radius: 26px; }
+.gruppo + .gruppo { margin-top: 28px; }
+.gruppo > .quieto { margin: 9px 16px 12px; font-size: 13.5px; line-height: 1.4; }
+.gruppo > .reparto + .quieto:last-child { margin: 0; padding: 16px; border-radius: 26px; background: var(--carta); font-size: 15px; }
+.gruppo > .voce { margin-left: 16px; }
+.riga > .voce { flex: none; position: relative; min-height: 32px; padding: 0 14px; border-radius: 16px; background: rgb(255 246 220 / .11); font-size: 15px; font-weight: 600; text-align: center; }
+.riga > .voce::after { content: ""; position: absolute; inset: -6px -2px; }
+.riga > .voce + .voce { margin-left: -4px; }
+.interruttore { width: 64px; min-height: 44px; }
+.interruttore span { width: 64px; height: 28px; border-radius: 14px; }
+.interruttore span::after { top: 2px; left: 2px; width: 38px; height: 24px; border-radius: 12px; background: #fff; }
+.interruttore[aria-checked="true"] span { background: #2fb916; }
+.interruttore[aria-checked="true"] span::after { left: 24px; background: #fff; }
+.versione { text-align: center; }
+
+/* ---- giochi ---- */
+.scaffale { gap: 18px 12px; }
+.scatola { font-size: 14px; font-weight: 500; }
+.scatola canvas, .scheda-gioco canvas { border-radius: 16px; box-shadow: 0 0 0 .5px var(--filo); }
+
+/* ---- fogli che salgono dal basso; si chiudono anche tirandoli giù ---- */
+.con-nucleo .foglio {
+  top: calc(-1 * (var(--alto-led) + var(--sopra-viste))); border-top: .5px solid rgb(255 246 220 / .22); border-radius: 34px 34px 0 0; background: #11100c; overflow: hidden;
+}
+.foglio > .testata { position: relative; min-height: 72px; padding: 14px 14px 0 20px; touch-action: none; }
+.foglio > .testata::before { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgb(255 246 220 / .3); }
+.titolo-foglio { font-size: 22px; letter-spacing: -.02em; }
+.foglio > .scorre { padding-top: 6px; padding-bottom: calc(24px + var(--sotto)); }
+.con-nucleo #viste:has(> .foglio) > .vista { visibility: visible; animation: none; }
+body:has(#viste > .foglio) :is(#voci, #firma) { display: none; }
+body:has(#viste > .foglio) div.basso { padding: 4px 0 calc(6px + var(--sotto) * .8); background: #11100c; }
+.velo { padding: 10px 10px calc(10px + var(--sotto) * .5); background: rgb(0 0 0 / .55); }
+.domanda-foglio, .domanda-gold { border: .5px solid var(--filo); border-radius: 34px; background: #211e17; }
+.domanda-foglio { padding: 24px 20px 18px; font-size: 17px; }
+.due-tasti { gap: 10px; }
+.due-tasti > button { flex: 1; min-height: 50px; padding: 0 12px; border-radius: 25px; font-size: 17px; font-weight: 600; text-align: center; }
+.due-tasti > .voce { background: rgb(255 246 220 / .13); color: var(--bianco); }
+.domanda-gold .contenuto { border-radius: 14px; }
+.campo-chiave { height: 50px; padding: 0 16px; border: .5px solid var(--filo); border-radius: 16px; background: rgb(255 246 220 / .07); }
+#avviso, .avviso-iphone, .installa { border: .5px solid var(--filo); border-radius: 24px; background: rgb(42 38 28 / .94); font-size: 15px; }
+
+/* ---- tastiera aperta e telefono di traverso: spazio a ciò che si scrive ---- */
+body.tastiera[data-vista="python"] #pannello { display: none; }
+body.tastiera { --sotto: 0px; }
+@media (max-height: 700px) { body:not(.basso) { --alto-led: calc(12 * var(--led)); } body:not(.basso) #pannello canvas { width: calc(var(--largo) * .7); } }
+@media (max-height: 480px) { body { --sopra-viste: 4px; --alto-led: 0px; } body.basso[data-vista="parla"] { --sopra-viste: 4px; } .con-nucleo #voci { margin-bottom: 8px; } #voci button { height: 40px; } #voci button::before { display: none; } }
+
+/* ---- movimento con la molla di iOS ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .con-nucleo .foglio { animation: su .42s var(--molla); }
+  .con-nucleo .domanda-foglio, .domanda-gold[open] { animation: su .36s var(--molla); }
+  @keyframes su { from { transform: translateY(100%); } }
+  .foglio.torna { transition: transform .32s var(--molla); }
+  #voci button, .chi button, .scrivi .invia { transition: background .22s, color .22s, transform .18s; }
+  :is(#voci button, .testata .voce, .riga > .voce, .scrivi .invia, .chi button, .giu):active { transform: scale(.94); }
+  .interruttore span, .interruttore span::after { transition: left .26s var(--molla), background .26s; }
+  body > #pannello { transition: opacity .5s ease-out, height .3s var(--molla); }
+}

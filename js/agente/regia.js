@@ -285,7 +285,9 @@ export function creaAgente({ nativo, fornitori, strumenti: creaStrumenti = creaU
     async function domande(chi, telefono) {
       const nuovi = nonVisti(base, chi);
       const ricordi = base.fili[chi].filo === null && memoria ? await conStop(memoria.testoPerDomanda(), segnale) : '';
-      const detto = ricordi ? `${ricordi}\n\n${testo}` : testo;
+      // con tanti ricordi si aggiungono, a ogni domanda, solo quelli che c'entrano
+      const blocco = memoria?.perQuesta ? await conStop(memoria.perQuesta({ domanda: testo, filo: base.fili[chi].filo }), segnale) : ricordi;
+      const detto = blocco ? `${blocco}\n\n${testo}` : testo;
       return nuovi.with(-1, { ...nuovi.at(-1), testo: detto, telefono: { ...statoBreve(telefono, adesso()), ...(chi === 'telefono' ? giocoDaPoco() : {}) } });
     }
 

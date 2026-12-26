@@ -1,5 +1,6 @@
 // Le opzioni: chiavi, modelli, AI dell’iPhone, spesa, memoria, registro, impostazioni di Android.
 
+import { racconta } from '../scena/livelli.js';
 import { quandoScritto } from '../agente/quando.js';
 import { el, riempi, tasto } from './dom.js';
 import { maiuscola, nomeModello, quando } from './nomi.js';
@@ -8,6 +9,7 @@ import { visibile } from './visibile.js';
 
 const SERVIZI = [['claude', 'claude', 'Claude'], ['chatgpt', 'openai', 'ChatGPT']];
 const STATI_MOTORE = { spento: 'Spenta', avvio: 'Si sta accendendo', pronto: 'Accesa', errore: 'Non è partita' };
+const IN_VISTA = 12; // ricordi mostrati subito, dal più nuovo
 const AZIONI = { python: 'Python', termux: 'Comando in Termux', root: 'Comando con root', torcia: 'Torcia', volume: 'Volume', luminosita: 'Luminosità', sveglia: 'Sveglia', timer: 'Timer', promemoria: 'Promemoria',
   apri_app: 'App aperta', apri_sito: 'Sito aperto', componi_numero: 'Numero composto', vibra: 'Vibrazione', chiave: 'Chiave' };
 
@@ -103,13 +105,21 @@ export function creaVistaOpzioni({ dati, azioni }) {
   const ricordi = (fatti) => {
     if (!fatti) return [el('p.nota', {}, 'Non riesco a leggere i ricordi.')];
     if (!fatti.length) return [el('p.quieto', {}, 'Ancora niente. Scrivigli per esempio: ricorda che mi chiamo…')];
-    return fatti.map((f) => riga(visibile(f.testo), '', tasto('Dimentica', () => azioni.dimentica(f), { 'aria-label': `Dimentica: ${visibile(f.testo)}` })));
+    const righe = fatti.toReversed().map((f) => riga(visibile(f.testo), '', tasto('Dimentica', () => azioni.dimentica(f), { 'aria-label': `Dimentica: ${visibile(f.testo)}` })));
+    const altri = righe.splice(IN_VISTA);
+    return altri.length ? [...righe, el('details.altri', {}, el('summary', {}, altri.length === 1 ? 'Un altro ricordo' : `Altri ${altri.length} ricordi`), ...altri)] : righe;
+  };
+
+  const serpenteDi = (squame) => {
+    if (!Number.isInteger(squame)) return [];
+    const { titolo, sotto } = racconta(squame);
+    return [gruppo('Il tuo serpente', riga(titolo, sotto))];
   };
 
   const disegna = (d) => {
     ultimi = d;
     const alto = nodo.scrollTop;
-    riempi(nodo, telefonoDi(d), chiaviDi(d), gruppo('Promemoria', ...promemoria(d.promemoria)), gruppo('Che cosa ricorda di te', ...ricordi(d.fatti)),
+    riempi(nodo, telefonoDi(d), chiaviDi(d), gruppo('Promemoria', ...promemoria(d.promemoria)), gruppo('Che cosa ricorda di te', ...ricordi(d.fatti)), ...serpenteDi(d.squame),
       gruppo('Sicurezza', riga('Che cosa ha fatto GOLD', 'Ogni azione sul telefono, con il suo esito', comando('Apri', 'il registro', azioni.registro))),
       el('p.quieto.versione', {}, `GOLD ${d.versione}`));
     nodo.scrollTop = alto;

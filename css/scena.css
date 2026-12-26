@@ -1,0 +1,23 @@
+/* Il nucleo dietro alle schermate del telefono. Tutto sta sotto .con-nucleo: il GOLD per PC ha il suo stile e non lo prende. */
+.con-nucleo :is(#nucleo, #serpente) { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.con-nucleo #voci { padding-bottom: 20px; background: none; } /* sotto ci passa il serpente */
+.con-nucleo #firma { position: fixed; right: 16px; bottom: 3px; margin: 0; font-size: 11.5px; line-height: 16px; letter-spacing: .04em; color: var(--quieto); pointer-events: none; }
+.con-nucleo.tastiera #firma { display: none; }
+
+/* i fogli lasciano vedere il nucleo, non la schermata che coprono */
+.con-nucleo .foglio { background: none; }
+.con-nucleo #viste:has(> .foglio) > .vista, .con-nucleo .foglio:has(~ .foglio) { visibility: hidden; }
+
+/* ---- movimento: breve, e solo quando succede qualcosa ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .con-nucleo .vista:not([hidden]) { animation: entra .28s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes entra { from { opacity: 0; transform: translateX(calc(var(--verso, 1) * 28px)); } }
+  .con-nucleo .inizio > * { animation: sale .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .con-nucleo .inizio > :nth-child(2) { animation-delay: .05s; } .con-nucleo .inizio > :nth-child(3) { animation-delay: .1s; }
+  .con-nucleo .inizio > :nth-child(4) { animation-delay: .15s; } .con-nucleo .inizio > :nth-child(n + 5) { animation-delay: .2s; }
+  .con-nucleo .scambio:last-child > .domanda { animation: sale .3s cubic-bezier(.2, .8, .2, 1); }
+  .con-nucleo :is(.foglio, .domanda-foglio) { animation: sale .24s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes sale { from { opacity: 0; transform: translateY(14px); } }
+  .con-nucleo :is(.pieno, .app, .scatola, .idea) { transition: transform .15s; }
+  .con-nucleo :is(.pieno:not(:disabled), .app, .scatola, .idea):active { transform: scale(.96); }
+}

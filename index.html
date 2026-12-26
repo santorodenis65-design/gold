@@ -3,30 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-vcW/OmqWo59Ia9eIpcAg2yvgeUVwV3B3KQi5xzrwrM8=' 'sha256-w+04+LyXLrU2pCIflAs5Ag3zWDiJgjbP+OsNyd/BAMY=' 'sha256-+oJ+/2LpF/51fPb1QtLjKeM7TC3cs2Zhy8QnGNJ5/3o='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https://api.anthropic.com https://api.openai.com https://huggingface.co https://*.hf.co; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="gold-versione" content="1.0 (5ad08)">
+<meta name="gold-versione" content="1.0 (0671f)">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>GOLD</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/sessione.css">
 <link rel="stylesheet" href="css/viste.css">
+<link rel="stylesheet" href="css/scena.css">
 <link rel="stylesheet" href="css/iphone.css">
+<link rel="stylesheet" href="css/icone.css">
+<link rel="stylesheet" href="css/ios.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="img/icona-192.png">
 <link rel="apple-touch-icon" href="img/icona-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GOLD">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="avvio/375x667x2.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/375x812x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/390x844x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/393x852x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/402x874x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="avvio/414x896x2.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/414x896x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/420x912x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/428x926x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/430x932x3.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="avvio/440x956x3.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <meta name="format-detection" content="telephone=no">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<script src="js/accensione.js"></script>
+<script type="module" src="js/accensione.js"></script>
 <script type="module" src="js/iphone/ponte.js"></script>
 </head>
 <body data-vista="parla">
-<div id="pannello"><canvas id="led" aria-hidden="true"></canvas><p id="ora" class="solo-voce"></p><p id="annuncio" class="solo-voce" aria-live="polite"></p></div>
+<div id="pannello"><h1 id="titolo"></h1><canvas id="led" aria-hidden="true"></canvas><p id="ora" class="solo-voce"></p><p id="annuncio" class="solo-voce" aria-live="polite"></p></div>
 <main id="viste"></main>
 <nav id="voci" aria-label="Schermate"></nav>
 <script type="module" src="js/principale.js"></script>

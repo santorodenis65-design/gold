@@ -109,7 +109,7 @@ function messaggio({ m, t, righe, caratteri, testo, tinta, ripeti }) {
   return ferma ? MEZZO_SECONDO : FLUIDO;
 }
 
-const SCENE = Object.freeze({ prompt, riposo, pensa, parla, messaggio });
+const SCENE = Object.freeze({ prompt, riposo, pensa: (d) => (d.conOra ? riposo(d) : pensa(d)), parla, messaggio });
 
 /**
  * `mostra(nome, dati)` cambia scena; `fotogramma(ms)` la disegna e rende i millisecondi da aspettare prima del prossimo.

@@ -84,15 +84,16 @@ export function collegaOpzioni({ nativo, fogli, avvisa, prova, preferenze, gold,
 
   const vista = creaVistaOpzioni({
     async dati() {
-      const [chiavi, motore, spesa, promemoria, fatti] = await Promise.all([
+      const [chiavi, motore, spesa, promemoria, fatti, squame] = await Promise.all([
         oppure(nativo.chiama('chiavi.stato'), null),
         oppure(entro(nativo.chiama('motore.stato')), (errore) => ({ errore: messaggioDi(errore), modelli: [] })),
         oppure(gold().spesa.stato(), { testo: 'Non riesco a leggere quanto hai speso' }),
         oppure(creaPromemoria({ nativo }).elenco(), null),
         oppure(gold().memoria.elenco(), null),
+        oppure(Promise.resolve(gold().memoria.squame?.()), null),
       ]);
       if (motore.motore?.stato === 'avvio') segui();
-      return { chiavi, motore, accensione, spesa, promemoria, fatti, predefiniti: gold().predefiniti, preferenze: preferenze().ora(), versione: info().versione };
+      return { chiavi, motore, accensione, spesa, promemoria, fatti, squame, predefiniti: gold().predefiniti, preferenze: preferenze().ora(), versione: info().versione };
     },
     azioni: {
       rileggi: aggiorna,

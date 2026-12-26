@@ -2,6 +2,7 @@
 import { ritrova, semplice } from './frase-semplice.js';
 import { citato } from './istruzioni.js';
 import { momentiIn } from './quando.js';
+import { essenziali, utili } from './ricordi-utili.js';
 
 const RACCOLTA = 'memoria';
 const LUNGO = 200;
@@ -73,12 +74,15 @@ export const sembraSegreto = (testo) => SEGNI_DI_SEGRETO.some((r) => r.test(test
 const no = (testo, codice = 'dati_non_validi') => ({ ok: false, testo, codice });
 const valido = (d) => eOggetto(d) && d.versione === 1 && Array.isArray(d.fatti)
   && d.fatti.every((f) => eOggetto(f) && Number.isInteger(f.id) && typeof f.testo === 'string');
+/** Quante cose GOLD ha imparato in tutto: ciò che poi dimentica resta nel conto, così il serpente non torna indietro. */
+const squameDi = (d) => (Number.isInteger(d.squame) ? Math.max(d.squame, d.fatti.length) : d.fatti.length);
 
 function conFatto(dati, testo, quando) {
   if (dati.fatti.some((f) => f.testo.toLowerCase() === testo.toLowerCase())) return { dati, esito: { ok: true, testo: `Lo sapevo già: ${testo}` } };
-  if (dati.fatti.length >= TANTI) return { dati, esito: no(`La memoria è piena: ${TANTI} cose al massimo. Prima va tolto qualcosa dalle opzioni.`) };
+  const massimo = 2000; // un file che si legge in un attimo; alle AI ne arrivano comunque pochi per volta
+  if (dati.fatti.length >= massimo) return { dati, esito: no(`La memoria è piena: ${massimo} cose al massimo. Prima va tolto qualcosa dalle opzioni.`) };
   const id = 1 + Math.max(0, ...dati.fatti.map((f) => f.id));
-  return { dati: { ...dati, fatti: [...dati.fatti, { id, testo, quando }] }, esito: { ok: true, testo: `Me lo ricorderò: ${testo}` } };
+  return { dati: { ...dati, squame: squameDi(dati) + 1, fatti: [...dati.fatti, { id, testo, quando }] }, esito: { ok: true, testo: `Me lo ricorderò: ${testo}` } };
 }
 
 const SALUTI = String.raw`(?:(?:(?:ehi|hey|ok|ciao),?\s+)?gold,?\s+|per favore,?\s+|puoi\s+|vorrei che\s+)*`;
@@ -103,10 +107,23 @@ const TUTTO = /^(?:tutt[oaie]|ogni cosa|quello|quel|cio|le cose|la mia|la nostra
 export function creaMemoria({ nativo, adesso = Date.now, avvisa = console.warn }) {
   const foglio = creaFoglio({ nativo, nome: 'fatti', vuoto: { versione: 1, fatti: [] }, valido, avvisa });
   const elenco = async () => (await foglio.leggi()).fatti;
+  const squame = async () => squameDi(await foglio.leggi());
+  let cresciuta = () => {};
+  async function blocco(scegli) {
+    try {
+      const fatti = await elenco(), scelti = scegli(fatti);
+      if (!scelti.length) return '';
+      const tutti = scelti.length === fatti.length ? '' : ` (ne ricordi ${fatti.length}, qui ci sono quelle che servono adesso)`;
+      return `<memoria>\nCose che il proprietario ti ha chiesto di ricordare${tutti}:\n${scelti.map((f) => `- ${citato(f.testo)}`).join('\n')}\n</memoria>`;
+    } catch (e) {
+      avvisa(`Memoria non letta: ${e.message}`);
+      return '';
+    }
+  }
   /** → true se c'era. */
   const togli = (id) => foglio.cambia((dati) => {
     const fatti = dati.fatti.filter((f) => f.id !== id);
-    return fatti.length === dati.fatti.length ? { dati, esito: false } : { dati: { ...dati, fatti }, esito: true };
+    return fatti.length === dati.fatti.length ? { dati, esito: false } : { dati: { ...dati, squame: squameDi(dati), fatti }, esito: true };
   });
 
   return {
@@ -117,12 +134,39 @@ export function creaMemoria({ nativo, adesso = Date.now, avvisa = console.warn }
       if (testo.length > LUNGO) return no(`È troppo lungo: massimo ${LUNGO} caratteri. Riscrivilo più corto.`);
       if (sembraSegreto(testo)) return no('Non salvo password, PIN, carte o chiavi: la memoria viene mandata alle AI. Tienili in un gestore di password.');
       try {
-        return await foglio.cambia((dati) => conFatto(dati, testo, adesso()));
+        let nuove = null;
+        const esito = await foglio.cambia((dati) => {
+          const fatto_ = conFatto(dati, testo, adesso());
+          nuove = fatto_.dati === dati ? null : fatto_.dati.squame;
+          return fatto_;
+        });
+        if (nuove !== null) cresciuta(nuove);
+        return esito;
       } catch (e) {
         return no(e.message, e.codice ?? 'interno');
       }
     },
     togli,
+    squame,
+    /** funzione(squame) a ogni cosa nuova imparata. */
+    quandoCresce(funzione) { cresciuta = funzione; },
+    /** → [{id, testo, quando}] */
+    elenco,
+    /** Il blocco da mettere nella prima domanda di una conversazione nuova, '' se non c'è niente. Non lancia: senza memoria si risponde lo stesso. */
+    testoPerDomanda: () => blocco((fatti) => essenziali(fatti)),
+    /**
+     * Il blocco per questa domanda: a inizio conversazione gli essenziali e quelli che c'entrano, poi solo quelli che c'entrano e non sono già nel filo.
+     * In una conversazione ne entrano al massimo TANTI: lo spazio serve anche a ciò che ci si dice.
+     */
+    perQuesta: ({ domanda, filo }) => blocco((fatti) => {
+      const vicini = utili(fatti, domanda);
+      if (filo === null) {
+        const scelti = new Set([...essenziali(fatti), ...vicini]);
+        return fatti.filter((f) => scelti.has(f));
+      }
+      const detto = JSON.stringify(filo), gia = (f) => detto.includes(JSON.stringify(citato(f.testo)).slice(1, -1));
+      return fatti.filter(gia).length >= TANTI ? [] : vicini.filter((f) => !gia(f));
+    }),
     /** Un ricordo detto con le parole del proprietario. Uno alla volta: se non è chiaro quale, non tocca niente. → {ok, testo, codice?}; non lancia. */
     async dimentica(detto) {
       try {
@@ -130,24 +174,11 @@ export function creaMemoria({ nativo, adesso = Date.now, avvisa = console.warn }
         if (!fatti.length) return no('Non c’è niente da dimenticare: la memoria è vuota.', 'non_disponibile');
         if (TUTTO.test(semplice(detto))) return no(`Tutto insieme non lo cancello. ${DOVE}`);
         const { una, tante } = ritrova(fatti, detto);
-        if (!una) return no(tante ? `Ricordo più di una cosa così: ${tante.map((f) => `«${f.testo}»`).join(', ')}. Dimmi quale.` : `Tra le cose che ricordo non trovo questa. ${DOVE}`);
+        if (!una) return no(tante ? `Ricordo più di una cosa così: ${tante.slice(0, 5).map((f) => `«${f.testo}»`).join(', ')}. Dimmi quale.` : `Tra le cose che ricordo non trovo questa. ${DOVE}`);
         await togli(una.id);
         return { ok: true, testo: `Dimenticato: ${una.testo}` };
       } catch (e) {
         return no(e.message, e.codice ?? 'interno');
-      }
-    },
-    /** → [{id, testo, quando}] */
-    elenco,
-    /** Il blocco da mettere nella prima domanda di una conversazione nuova, '' se non c'è niente. Non lancia: senza memoria si risponde lo stesso. */
-    async testoPerDomanda() {
-      try {
-        const fatti = await elenco();
-        if (!fatti.length) return '';
-        return `<memoria>\nCose che il proprietario ti ha chiesto di ricordare:\n${fatti.map((f) => `- ${citato(f.testo)}`).join('\n')}\n</memoria>`;
-      } catch (e) {
-        avvisa(`Memoria non letta: ${e.message}`);
-        return '';
       }
     },
   };
