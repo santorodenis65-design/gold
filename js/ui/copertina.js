@@ -24,18 +24,6 @@ export function riduci(fotogramma) {
   return comprimi(testo);
 }
 
-/** Per un gioco senza fotografia: la sua iniziale, grande, a LED. */
-export function iniziale(caratteri, titolo) {
-  const segno = [...String(titolo).toUpperCase().normalize('NFD')].find((l) => caratteri[l]) ?? '?';
-  const campo = new Array(LARGA * ALTA).fill('k');
-  const lato = 5; // ogni punto della lettera sono quattro LED per quattro, con uno di stacco
-  caratteri[segno].forEach((linea, r) => [...linea].forEach((punto, c) => {
-    if (punto !== '1') return;
-    for (let y = 0; y < lato - 1; y++) for (let x = 0; x < lato - 1; x++) campo[(22 + r * lato + y) * LARGA + 10 + c * lato + x] = 'g';
-  }));
-  return comprimi(campo.join(''));
-}
-
 /** "kkkkg" → "k4g" */
 export const comprimi = (testo) => testo.replace(/([a-z])\1+/g, (tutto, lettera) => lettera + tutto.length);
 export const espandi = (testo) => testo.replace(/([a-z])(\d+)/g, (_, lettera, volte) => lettera.repeat(Math.min(LARGA * ALTA, Number(volte))));
@@ -53,24 +41,53 @@ export function ricchezza(copertina) {
   return quanti.filter((n) => n >= 4).length * 0.1 + Math.min(accesi, 0.4) - Math.max(0, piuDiffuso - 0.4) * 3;
 }
 
-/** Disegna la copertina a puntini su una tela di `passo` pixel per LED. */
-export function disegnaCopertina(tela, copertina, passo = 9) {
-  tela.width = LARGA * passo;
-  tela.height = ALTA * passo;
+const CARATTERE = 'Testo, "Exo 2", sans-serif';
+const TINTE = { giocatore: '255 207 51', buono: '34 230 255', cattivo: '255 45 63' };
+
+function alone(penna, x, y, raggio, colore, forza) {
+  const g = penna.createRadialGradient(x, y, 0, x, y, raggio);
+  g.addColorStop(0, `rgb(${colore} / ${forza})`); g.addColorStop(1, `rgb(${colore} / 0)`);
+  penna.fillStyle = g; penna.fillRect(0, 0, 360, 640);
+}
+function cielo(penna) {
+  const g = penna.createLinearGradient(0, 0, 0, 640);
+  g.addColorStop(0, '#000'); g.addColorStop(0.6, '#04081c'); g.addColorStop(1, '#12205c');
+  penna.fillStyle = g; penna.fillRect(0, 0, 360, 640);
+  penna.fillStyle = '#9fc4ff';
+  for (let i = 0; i < 34; i++) { penna.globalAlpha = 0.25 + (i % 5) * 0.12; penna.beginPath(); penna.arc((i * 137.5) % 360, (i * 211.7) % 560, 1 + (i % 3) * 0.7, 0, 7); penna.fill(); }
+  penna.globalAlpha = 1;
+}
+const figura = (penna, emoji, x, y, lato, giro = 0) => { penna.save(); penna.translate(x, y); penna.rotate(giro); penna.font = `${lato}px "Noto Color Emoji", "Segoe UI Emoji", sans-serif`; penna.fillStyle = '#fff'; penna.fillText(emoji, 0, 0); penna.restore(); };
+const emojiDi = (scelte, ruolo) => { const e = scelte?.[ruolo]?.emoji; return typeof e === 'string' && e.length <= 24 ? e : ''; };
+
+/** Il manifesto di un gioco fatto con i modelli: chi gioca, grande, e attorno ciò che si prende e ciò che si evita. */
+function manifesto(penna, scelte) {
+  const [io, buono, cattivo] = ['giocatore', 'buono', 'cattivo'].map((r) => emojiDi(scelte, r));
+  cielo(penna);
+  alone(penna, 180, 420, 260, TINTE.giocatore, 0.3); alone(penna, 90, 150, 130, TINTE.buono, 0.25); alone(penna, 270, 210, 130, TINTE.cattivo, 0.3);
+  figura(penna, cattivo, 268, 205, 104, 0.12); figura(penna, buono, 92, 150, 92, -0.15); figura(penna, buono, 196, 78, 54, 0.2);
+  figura(penna, io, 180, 435, 220);
+}
+
+/** Per un gioco scritto da Claude o ChatGPT: i colori della sua fotografia, sfumati, e l'iniziale. */
+function sfumata(penna, copertina, titolo) {
+  cielo(penna);
+  const testo = valida(copertina) ? espandi(copertina) : '', conto = new Map();
+  for (const l of testo) if (!'kdn'.includes(l)) conto.set(l, (conto.get(l) ?? 0) + 1);
+  const vivi = [...conto].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l]) => l), colori = vivi.length ? vivi : ['g'];
+  colori.forEach((l, i) => { const v = parseInt(RGB[l].slice(1), 16); alone(penna, [180, 70, 300][i], [330, 120, 540][i], [300, 220, 220][i], `${v >> 16} ${v >> 8 & 255} ${v & 255}`, 0.5); });
+  penna.font = `700 250px ${CARATTERE}`; penna.fillStyle = '#f4f7ff';
+  penna.fillText([...String(titolo || '?').trim()][0]?.toUpperCase() ?? '?', 180, 330);
+}
+
+/** Disegna la copertina, liscia. I giochi già pronti hanno la loro fotografia, che arriva appena caricata; se manca resta il disegno. */
+export function disegnaCopertina(tela, { nome, titolo, scelte, esempio, copertina }, creaImmagine = () => new Image()) {
+  tela.width = 360; tela.height = 640;
   const penna = tela.getContext('2d', { alpha: false });
-  penna.fillStyle = '#000';
-  penna.fillRect(0, 0, tela.width, tela.height);
-  const testo = valida(copertina) ? espandi(copertina) : 'k'.repeat(LARGA * ALTA);
-  // un colore alla volta: cambiare pennello è la parte lenta
-  for (const lettera of new Set(testo)) {
-    penna.fillStyle = RGB[lettera];
-    penna.beginPath();
-    for (let i = testo.indexOf(lettera); i >= 0; i = testo.indexOf(lettera, i + 1)) {
-      const x = (i % LARGA + 0.5) * passo;
-      const y = (Math.floor(i / LARGA) + 0.5) * passo;
-      penna.moveTo(x + passo * 0.42, y);
-      penna.arc(x, y, passo * 0.42, 0, 2 * Math.PI);
-    }
-    penna.fill();
-  }
+  Object.assign(penna, { textAlign: 'center', textBaseline: 'middle' });
+  if (emojiDi(scelte, 'giocatore')) manifesto(penna, scelte); else sfumata(penna, copertina, titolo || nome);
+  if (!esempio || !/^[a-z0-9-]+$/.test(nome)) return;
+  const foto = creaImmagine();
+  foto.onload = () => penna.drawImage(foto, 0, 0, 360, 640);
+  foto.src = `img/giochi/${nome}.jpg`;
 }

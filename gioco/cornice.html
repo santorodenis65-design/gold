@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vcW/OmqWo59Ia9eIpcAg2yvgeUVwV3B3KQi5xzrwrM8=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F5kH9XdeqAO4UGNDrLCw7A7ReTpuDrHajucum6HwUs4=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
@@ -60,7 +60,7 @@ button, label span {
 }
 
 /* sotto ogni tasto corre una fila di LED, allineata al passo della matrice */
-.tasti button, #suono, label span {
+.tasti button, :is(#suono, #grafica), label span {
   --fila: var(--spento);
   background: radial-gradient(circle, var(--fila) 38%, transparent 46%) 0 100% / var(--led) var(--led) repeat-x;
 }
@@ -74,16 +74,16 @@ input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cur
 label span { color: var(--argento); }
 input:checked + span { color: var(--oro); --fila: var(--oro); }
 
-#suono { justify-content: space-between; margin-top: calc(4 * var(--led)); color: var(--argento); }
-#suono[aria-checked='true'] { --fila: var(--oro); }
-#suono[aria-checked='true'] #suono-stato { color: var(--oro); }
+:is(#suono, #grafica) { justify-content: space-between; margin-top: calc(4 * var(--led)); color: var(--argento); }
+:is(#suono, #grafica)[aria-checked='true'] { --fila: var(--oro); }
+:is(#suono, #grafica)[aria-checked='true'] :is(#suono-stato, #grafica-stato) { color: var(--oro); }
 #nota { min-height: 1.35em; margin-top: calc(3 * var(--led)); }
 
 button:active, label:active span { opacity: 0.6; }
 :focus { outline: none; }
 .tastiera :focus-visible, .tastiera input:focus-visible + span { outline: 2px solid #f4f7ff; outline-offset: 3px; }
 /* gli elementi con lo sfondo nero restano leggibili anche con i colori forzati dal sistema */
-@media (forced-colors: active) { .tasti button, #suono, label span { border: 1px solid; } }
+@media (forced-colors: active) { .tasti button, :is(#suono, #grafica), label span { border: 1px solid; } }
 </style>
 </head>
 <body>
@@ -107,6 +107,7 @@ button:active, label:active span { opacity: 0.6; }
       <label><input type="radio" name="difficolta" value="difficile"><span>Difficile</span></label>
     </fieldset>
     <button id="suono" type="button" role="switch" aria-checked="true"><span>Suono</span><span id="suono-stato" aria-hidden="true">Acceso</span></button>
+    <button id="grafica" type="button" role="switch" aria-checked="false"><span>Pixel</span><span id="grafica-stato" aria-hidden="true">Spenti</span></button>
     <p id="nota" class="sotto" role="status"></p>
   </div>
 </dialog>
@@ -147,6 +148,11 @@ addEventListener('message', (e) => {
   else if (e.data?.gold === 'inclina') window.GOLD_IPHONE?.inclinazione.leggi(e.data.beta, e.data.gamma);
 });
 window.GOLD_PRONTO = (comandi) => manda('comandi', comandi);
+// Safari non misura in pixel veri: dove la richiesta non è capita si misura come al solito, e il gioco parte lo stesso
+const Osservatore = window.ResizeObserver;
+window.ResizeObserver = class extends Osservatore {
+  observe(cosa, scelte) { try { super.observe(cosa, scelte); } catch { super.observe(cosa); } }
+};
 
 const M_schermo = (() => {
 // Schermo a LED: riceve un byte per LED (indice di colore) e lo disegna.
@@ -160,6 +166,7 @@ const COLORI = [0x000000, 0xf4f7ff, 0xa9b4c2, 0x474e5c, 0xff2d3f, 0xff8a1f, 0xff
 
 const SPENTO = 0.028; // un LED spento si intravede appena
 const ATTESA_RITORNO = 1500;
+const PUNTI_LISCI = 16; // punti per LED della grafica liscia: quelli veri del telefono
 
 /** Dove sta la matrice dentro una pagina di larghezza × altezza (stessa unità in uscita). */
 function rettangolo(larghezza, altezza) {
@@ -300,14 +307,16 @@ function pennello2D(tela, documento) {
 /**
  * La tela dentro `contenitore`, che occupa tutta la pagina.
  * `quandoCambia(rettangolo)` riceve la posizione della matrice in pixel CSS.
+ * Con un `pittore` (liscio.js) può anche mostrare la grafica liscia: `liscia` dice da quale delle due si parte.
  */
-function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela = false } = {}) {
+function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela = false, pittore = null, liscia = false } = {}) {
   const documento = contenitore.ownerDocument, finestra = documento.defaultView;
   const ultimo = new Uint8Array(LED), rgba32 = new Uint32Array(LED), rgba = new Uint8Array(rgba32.buffer);
   let tela = null, pennello = null, colori = tavolozza(), luce = 1, attesa = 0;
-  let r = rettangolo(COLONNE, RIGHE), scala = 1;
+  let r = rettangolo(COLONNE, RIGHE), scala = 1, conPittore = Boolean(pittore && liscia), disegni = null, penna = null;
 
   function ridisegna() {
+    if (conPittore) { if (penna && disegni) pittore.dipingi(penna, disegni, tela.width / COLONNE, luce); return; }
     if (!pennello) return;
     for (let i = 0; i < LED; i++) rgba32[i] = colori[ultimo[i]];
     pennello.disegna(rgba, luce);
@@ -316,7 +325,7 @@ function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela
   function adatta(larghezza, altezza) {
     if (!(larghezza > 0 && altezza > 0)) return;
     scala = finestra.devicePixelRatio || 1;
-    const vero = rettangolo(larghezza, altezza), p = puntiPerLed(vero.led, punti);
+    const vero = rettangolo(larghezza, altezza), p = conPittore ? Math.min(vero.led, PUNTI_LISCI) : puntiPerLed(vero.led, punti);
     r = { led: vero.led / scala, x: vero.x / scala, y: vero.y / scala, w: vero.w / scala, h: vero.h / scala };
     const w = Math.max(1, Math.round(p * COLONNE)), h = Math.max(1, Math.round(p * RIGHE));
     if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; }
@@ -340,6 +349,8 @@ function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela
 
   function prepara(conGL) {
     clearTimeout(attesa);
+    if (conPittore) { pennello = null; penna = nuovaTela().getContext('2d', { alpha: false }); misura(); return; }
+    penna = null;
     pennello = conGL ? pennelloGL(nuovaTela()) : null;
     if (pennello) {
       const mia = tela;
@@ -367,9 +378,22 @@ function creaSchermo(contenitore, { punti = 8, quandoCambia = () => {}, soloTela
 
   return {
     disegna(pixel) { ultimo.set(pixel); ridisegna(); },
+    /** Un fotogramma della grafica liscia, già controllato da leggiDisegni. */
+    dipingi(nuovi) {
+      disegni = nuovi;
+      ridisegna();
+      disegni = { ...nuovi, figure: [], fondo: null };   // se la pagina si ridisegna, figure e sfondo il pittore li ha già
+    },
+    /** Passa dai LED alla grafica liscia e viceversa. */
+    liscia(si) {
+      if (Boolean(pittore && si) === conPittore) return;
+      conPittore = Boolean(pittore && si); disegni = null;
+      prepara(!soloTela);
+    },
+    azzera() { disegni = null; pittore?.azzera(); },
     luce(v) { luce = v; ridisegna(); },
     posizione: (x, y) => inLed(r, x, y),
-    tipo: () => pennello?.tipo ?? 'in attesa',
+    tipo: () => (conPittore ? 'liscio' : pennello?.tipo ?? 'in attesa'),
     get tela() { return tela; },
   };
 }
@@ -663,9 +687,370 @@ function creaSuoni({ Contesto, vibra = () => {}, ora = () => performance.now() }
 
 return { EFFETTI, leggiVoci, sintetizza, frequenza, brano, creaSuoni };
 })();
+const M_figurelisce = (() => {
+const { COLORI } = M_schermo;
+// Le figure della grafica liscia: un disegno a caselle diventa una forma dai bordi morbidi, e chi ha un emoji usa l'emoji vero.
+
+const VUOTO = 255, FINEZZA = 3, LARGHEZZA_MACCHIA = 0.66, LATO_EMOJI = 256, PROVA = [255, 0, 254];
+const FORMA_MASSIMA = 8, PUNTI_MASSIMI = 8e6; // punti per casella delle forme (poi si ingrandiscono); punti tenuti pronti in tutto, circa 100 MB
+
+/**
+ * Ingrandisce una figura a caselle di `scala` punti per casella: ogni punto prende il colore che pesa di più lì attorno.
+ * Rende i colori RGBA di un'immagine (w + 2) × (h + 2) caselle: una di margine per lato.
+ */
+function ammorbidisci({ w, h, b }, scala) {
+  const S = Math.round(scala), N = S * FINEZZA, W = (w + 2) * S, H = (h + 2) * S, fuori = new Uint8ClampedArray(W * H * 4);
+  const pesi = new Float32Array(17), vicini = new Uint8Array(9), k = 1 / (2 * LARGHEZZA_MACCHIA * LARGHEZZA_MACCHIA);
+  // quanto pesano la casella prima, questa e la dopo, per ogni posizione dentro una casella: vale per righe e colonne
+  const curva = Float32Array.from({ length: N * 3 }, (_, i) => Math.exp(-(((Math.floor(i / 3) + 0.5) / N + 0.5 - i % 3) ** 2) * k));
+  const casella = (c, r) => { const v = r >= 0 && r < h && c >= 0 && c < w ? b[r * w + c] : VUOTO; return v === VUOTO ? 16 : v & 15; };
+  function colore(u, v) {
+    pesi.fill(0);
+    for (let i = 0; i < 9; i++) pesi[vicini[i]] += curva[u * 3 + i % 3] * curva[v * 3 + (i / 3 | 0)];
+    let m = 16;
+    for (let i = 0; i < 16; i++) if (pesi[i] > pesi[m]) m = i;
+    return m;
+  }
+  function punto(px, py, u0, v0) {
+    let R = 0, G = 0, B = 0, pieni = 0;
+    for (let v = v0; v < v0 + FINEZZA; v++) for (let u = u0; u < u0 + FINEZZA; u++) {
+      const c = colore(u, v);
+      if (c === 16) continue;
+      R += COLORI[c] >> 16; G += COLORI[c] >> 8 & 255; B += COLORI[c] & 255; pieni++;
+    }
+    if (!pieni) return;
+    const i = (py * W + px) * 4;
+    fuori[i] = R / pieni; fuori[i + 1] = G / pieni; fuori[i + 2] = B / pieni; fuori[i + 3] = 255 * pieni / (FINEZZA * FINEZZA);
+  }
+  for (let r = 0; r < h + 2; r++) for (let c = 0; c < w + 2; c++) {
+    for (let i = 0; i < 9; i++) vicini[i] = casella(c - 2 + i % 3, r - 2 + (i / 3 | 0));
+    const uno = vicini.every((x) => x === vicini[0]);   // tutto uguale attorno: niente bordi da calcolare
+    if (uno && vicini[0] === 16) continue;
+    const C = COLORI[vicini[0]];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (uno) { const i = ((r * S + y) * W + c * S + x) * 4; fuori[i] = C >> 16; fuori[i + 1] = C >> 8 & 255; fuori[i + 2] = C & 255; fuori[i + 3] = 255; } else punto(c * S + x, r * S + y, x * FINEZZA, y * FINEZZA);
+    }
+  }
+  return { W, H, punti: fuori };
+}
+
+/** Il colore più presente di una figura: serve per il suo alone. Nero e grigio scuro non fanno luce. */
+function coloreVivo({ b }) {
+  const conta = new Uint32Array(16);
+  for (const c of b) if (c < 16 && c !== 0 && c !== 3) conta[c]++;
+  return conta.indexOf(Math.max(...conta)) || 1;
+}
+
+/** Il riquadro delle caselle accese. */
+function acceso({ w, h, b }) {
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let i = 0; i < b.length; i++) if (b[i] !== VUOTO) { const x = i % w, y = (i - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+  return x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w, h };
+}
+
+const RUOLI = { io: 'giocatore', io2: 'giocatore', buono: 'buono', buono2: 'buono', cattivo: 'cattivo', cattivo2: 'cattivo' };
+const VEICOLI = new Set(['🚗', '🚙', '🚕', '🚓', '🚑', '🚒', '🚚', '🚌', '🚐', '🚜', '🏎️', '🏍️', '🛵', '🚛', '🚎']);
+// questi emoji puntano in alto a destra: non si girano, e dove si vola in su si raddrizzano
+const PUNTANO = new Set(['🚀', '✈️']), VERSO_LALTO = new Set(['spara', 'raccogli', 'corsie', 'mattoncini']);
+/** Quale emoji rappresenta la figura «io/0» in un gioco fatto con i modelli; null se si deve usare il disegno. */
+function emojiDi(nome, scelte) {
+  const [chi, foto] = nome.split('/'), ruolo = RUOLI[chi], emoji = scelte?.[ruolo]?.emoji;
+  if (typeof emoji !== 'string' || !emoji || emoji.length > 24) return null;
+  if (scelte.meccanica === 'corsie' && ruolo !== 'buono' && VEICOLI.has(emoji)) return null;   // sulla strada si vede dall'alto: l'emoji è di lato
+  const uguale = ruolo === 'cattivo' && [scelte.giocatore?.emoji, scelte.buono?.emoji].includes(emoji);
+  return { emoji, girata: ruolo === 'giocatore' && !PUNTANO.has(emoji), dritta: ruolo === 'giocatore' && PUNTANO.has(emoji) && VERSO_LALTO.has(scelte.meccanica), doppia: chi.endsWith('2'), gira: ruolo === 'buono', gemella: uguale, giu: ruolo !== 'buono' && foto === '3' };
+}
+
+function riquadro({ data, width, height }) {
+  let x0 = width, y0 = height, x1 = -1, y1 = -1, visti = 0, prova = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3] < 40) continue;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = y; visti++;
+    if (PROVA.every((v, k) => Math.abs(data[i + k] - v) < 12)) prova++;
+  }
+  // color di prova: il telefono non ha quell'emoji; troppo largo: un emoji composto uscito come due
+  return visti && prova < visti * 0.2 && x1 - x0 < (y1 - y0) * 1.7 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null;
+}
+
+/** Prepara le immagini delle figure. faiTela(w, h) → un canvas; scelte: la scheda di un gioco fatto con i modelli, se c'è. */
+function creaFigure(faiTela, scelte = null) {
+  const note = new Map(), emoji = new Map(), pronte = new Map();
+  let occupati = 0;
+  /** Le immagini usate da più tempo lasciano il posto alle nuove. */
+  function sfoltisci() { for (const [k, t] of pronte) { if (occupati <= PUNTI_MASSIMI || pronte.size < 2) return; occupati -= t.width * t.height; t.width = t.height = 0; pronte.delete(k); } }
+  function immagineEmoji(e) {
+    if (!emoji.has(e)) {
+      const t = faiTela(LATO_EMOJI, LATO_EMOJI), p = t.getContext('2d', { willReadFrequently: true });
+      Object.assign(p, { font: `${LATO_EMOJI * 0.7}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`, textAlign: 'center', textBaseline: 'middle', fillStyle: `rgb(${PROVA.join(' ')})` });
+      p.fillText(e, LATO_EMOJI / 2, LATO_EMOJI / 2 + 8);
+      const q = riquadro(p.getImageData(0, 0, LATO_EMOJI, LATO_EMOJI));
+      emoji.set(e, q && { tela: t, ...q });
+    }
+    return emoji.get(e);
+  }
+  function dipingiEmoji(p, f, scala, voluta) {
+    const m = immagineEmoji(voluta.emoji);
+    const a = acceso(f), k = Math.min(f.w / m.w, f.h / m.h) * (voluta.doppia ? 0.94 : 1.12) * scala, w = m.w * k * (voluta.gira ? Math.max(0.3, a.w / f.w) : 1), h = m.h * k * (voluta.giu ? 0.93 : 1);
+    p.save();
+    p.translate((1 + a.x + a.w / 2) * scala, (1 + a.y + a.h) * scala + h * 0.05);   // i piedi restano a terra
+    if (voluta.dritta) { p.translate(0, -h / 2); p.rotate(-Math.PI / 4); p.translate(0, h / 2); }
+    if (voluta.girata) p.scale(-1, 1);
+    p.drawImage(m.tela, m.x, m.y, m.w, m.h, -w / 2, -h, w, h);
+    p.restore();
+    if (voluta.gemella) { p.globalCompositeOperation = 'source-atop'; p.fillStyle = 'rgb(150 30 255 / 0.55)'; p.fillRect(0, 0, p.canvas.width, p.canvas.height); }
+  }
+  function dipingiForma(p, f, scala) {
+    const { W, H, punti } = ammorbidisci(f, scala), immagine = p.createImageData(W, H);
+    immagine.data.set(punti); p.putImageData(immagine, 0, 0);
+    // un filo di luce dall'alto e d'ombra in basso danno volume
+    const luce = p.createLinearGradient(0, scala, 0, H - scala);
+    luce.addColorStop(0, 'rgb(255 255 255 / 0.28)'); luce.addColorStop(0.45, 'rgb(255 255 255 / 0)'); luce.addColorStop(1, 'rgb(0 0 0 / 0.34)');
+    p.globalCompositeOperation = 'source-atop'; p.fillStyle = luce; p.fillRect(0, 0, W, H);
+  }
+  return {
+    aggiungi(f) {
+      note.set(f.id, { ...f, vivo: coloreVivo(f) });
+      const t = pronte.get(f.id);   // un numero riusato da un'altra figura
+      if (t) { occupati -= t.width * t.height; pronte.delete(f.id); }
+    },
+    nota: (id) => note.get(id),
+    /** L'immagine di una figura a questa scala, con una casella di margine per lato. */
+    prendi(id, scala) {
+      const f = note.get(id);
+      let t = pronte.get(id);
+      if (!f) return null;
+      if (t) { pronte.delete(id); pronte.set(id, t); return t; }   // rimessa in fondo: è la più recente
+      const voluta = emojiDi(f.nome, scelte), conEmoji = voluta && immagineEmoji(voluta.emoji), s = Math.max(2, Math.min(Math.round(scala), conEmoji ? 16 : FORMA_MASSIMA));
+      t = faiTela((f.w + 2) * s, (f.h + 2) * s);
+      if (conEmoji) dipingiEmoji(t.getContext('2d'), f, s, voluta); else dipingiForma(t.getContext('2d'), f, s);
+      pronte.set(id, t); occupati += t.width * t.height;
+      sfoltisci();
+      return t;
+    },
+    /** Dopo un cambio di misura le immagini si rifanno. */
+    svuota() { pronte.clear(); occupati = 0; },
+    /** Un'altra partita ricomincia a contare le figure da zero. */
+    azzera() { pronte.clear(); note.clear(); occupati = 0; },
+  };
+}
+
+return { ammorbidisci, coloreVivo, acceso, emojiDi, creaFigure };
+})();
+const M_liscio = (() => {
+const { COLONNE, COLORI, RIGHE } = M_schermo;
+const { creaFigure } = M_figurelisce;
+// Grafica liscia: legge la lista dei disegni del nucleo e la dipinge con tutti i punti dello schermo. Una misura = un LED, con i decimali.
+
+const TESTATA = 12, FASCIA = 172, NUMERI_MASSIMI = 400000, TESTI_MASSIMI = 4001, FIGURE_MASSIME = 2000;
+const LUNGHI = [0, 4, 6, 7, 6, 4, 7, 5, 9, 4, 3, 2, 2, 7, 6];
+const CARATTERE = 'Testo, Bahnschrift, "Segoe UI", sans-serif';
+const TINTE = COLORI.map((c) => `rgb(${c >> 16} ${c >> 8 & 255} ${c & 255})`);
+const velata = (c, a) => { const v = COLORI[c & 15]; return `rgb(${v >> 16} ${v >> 8 & 255} ${v & 255} / ${a})`; };
+const tinta = (c) => TINTE[c & 15];
+const sparso = (i) => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+const resto = (a, n) => ((a % n) + n) % n;
+function cade(t) {   // la stessa curva «bounce» del nucleo
+  const n = 7.5625, d = 2.75;
+  if (t < 1 / d) return n * t * t;
+  if (t < 2 / d) return n * (t - 1.5 / d) ** 2 + 0.75;
+  return t < 2.5 / d ? n * (t - 2.25 / d) ** 2 + 0.9375 : n * (t - 2.625 / d) ** 2 + 0.984375;
+}
+
+/** Controlla ciò che arriva dal gioco: il Worker esegue codice scritto da un'AI. null se non va bene. */
+function leggiDisegni(m) {
+  const lista = (v, testi) => v instanceof Float32Array && v.length <= NUMERI_MASSIMI && Array.isArray(testi) && testi.length <= TESTI_MASSIMI && testi.every((t) => typeof t === 'string' && t.length <= 200);
+  if (!lista(m?.disegni, m?.testi)) return null;
+  const misura = (v, massimo) => Number.isInteger(v) && v >= 1 && v <= massimo, f = m.fondo;
+  const buono = f && Number.isInteger(f.volta) && misura(f.w, 1e6) && misura(f.h, 1e6) && f.w * f.h <= 1e6
+    && (f.punti ? f.punti instanceof Uint8Array && f.punti.length === f.w * f.h : lista(f.v, f.testi));
+  const figure = (Array.isArray(m.figure) ? m.figure : []).filter((q) => Number.isInteger(q?.id) && q.id >= 0 && q.id < FIGURE_MASSIME && typeof q.nome === 'string'
+    && misura(q.w, 128) && misura(q.h, 192) && q.b instanceof Uint8Array && q.b.length === q.w * q.h);
+  return { v: m.disegni, testi: m.testi, fondo: buono ? f : null, figure };
+}
+
+/** Il pittore: dipinge su un contesto 2D già grande `scala` punti per LED. */
+function creaPittore(faiTela, scelte = null) {
+  const figure = creaFigure(faiTela, scelte), aloni = new Map();
+  let p, scala = 8, fondo = null, telaFondo = null, vivo = false, appena = false, buio = null, luci = [];
+
+  function alone(c) {
+    if (!aloni.has(c)) {
+      const t = faiTela(64, 64), q = t.getContext('2d'), g = q.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, velata(c, 0.5)); g.addColorStop(0.5, velata(c, 0.14)); g.addColorStop(1, velata(c, 0));
+      q.fillStyle = g; q.fillRect(0, 0, 64, 64);
+      aloni.set(c, t);
+    }
+    return aloni.get(c);
+  }
+  function illumina(x, y, raggio, c) {
+    p.globalCompositeOperation = 'lighter';
+    p.drawImage(alone(c), x - raggio, y - raggio, raggio * 2, raggio * 2);
+    p.globalCompositeOperation = 'source-over';
+  }
+  function lastra(x, y, w, h, c) {
+    const minimo = Math.min(w, h);
+    p.fillStyle = tinta(c);
+    if (minimo < 2.5) { p.fillRect(x, y, w, h); return; }
+    p.beginPath(); p.roundRect(x, y, w, h, Math.min(1.6, minimo * 0.22)); p.fill();
+    if (c === 0 || minimo < 4) return;
+    const g = p.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgb(255 255 255 / 0.3)'); g.addColorStop(0.4, 'rgb(255 255 255 / 0)'); g.addColorStop(1, 'rgb(0 0 0 / 0.32)');
+    p.fillStyle = g; p.fill();
+  }
+  function ovale(x, y, w, h, c, vuoto) {
+    const a = w / 2, b = h / 2;
+    p.beginPath();
+    if (vuoto) { p.ellipse(x + a, y + b, Math.max(0.1, a - 0.5), Math.max(0.1, b - 0.5), 0, 0, 7); p.strokeStyle = tinta(c); p.lineWidth = 1; p.stroke(); return; }
+    p.ellipse(x + a, y + b, a, b, 0, 0, 7); p.fillStyle = tinta(c); p.fill();
+    if (c === 0 || w < 3) return;
+    const g = p.createRadialGradient(x + a * 0.65, y + b * 0.6, 0, x + a, y + b, Math.max(a, b));
+    g.addColorStop(0, 'rgb(255 255 255 / 0.5)'); g.addColorStop(0.45, 'rgb(255 255 255 / 0)'); g.addColorStop(1, 'rgb(0 0 0 / 0.4)');
+    p.fillStyle = g; p.fill();
+  }
+  function scrivi(str, x, y, c, misura, largo) {
+    const alto = misura === 0 ? 5 : 7 * misura;
+    p.font = `700 ${alto * (misura === 0 ? 1.3 : 1.36)}px ${CARATTERE}`; p.textAlign = 'center'; p.textBaseline = 'alphabetic';
+    p.lineJoin = 'round'; p.lineWidth = Math.min(1.6, alto * 0.16); p.strokeStyle = 'rgb(0 0 0 / 0.75)';
+    p.strokeText(str, x + largo / 2, y + alto, largo + 1); p.fillStyle = tinta(c); p.fillText(str, x + largo / 2, y + alto, largo + 1);
+  }
+  /** Il titolo: le lettere cadono una alla volta e poi ondeggiano. */
+  function insegna(str, cy, t, sx, sy, su, giu, ombra) {
+    const lettere = [...str], alto = 7 * sy, massimo = Math.min(84, (lettere.length * 6 - 1) * sx * 1.1);
+    p.font = `700 ${alto * 1.4}px ${CARATTERE}`; p.textAlign = 'left'; p.textBaseline = 'alphabetic'; p.lineJoin = 'round';
+    const intero = p.measureText(str).width, stringe = Math.min(1, massimo / intero), bassa = Math.min(1, stringe * 1.3);
+    const colore = p.createLinearGradient(0, -alto * 1.7, 0, 0);
+    colore.addColorStop(0, 'white'); colore.addColorStop(0.42, tinta(su)); colore.addColorStop(1, tinta(giu));
+    lettere.forEach((ch, k) => {
+      const da = t - k * 0.045, u = Math.min(1, da / 0.6);
+      if (da <= 0) return;
+      const x = 45 + (p.measureText(str.slice(0, k)).width - intero / 2) * stringe, y = cy + alto + (1 - cade(u)) * -70 + (u >= 1 ? Math.sin(t * 2.4 - k * 0.6) * 0.8 : 0);
+      p.save(); p.translate(x, y); p.scale(stringe, bassa);
+      p.lineWidth = 2.2; p.strokeStyle = ombra === 0 ? 'rgb(0 0 0 / 0.8)' : velata(ombra, 0.95); p.strokeText(ch, 0, 0.7);
+      p.fillStyle = colore; p.fillText(ch, 0, 0);
+      p.restore();
+    });
+    if (t > 0.6) illumina(45, cy + alto / 2, Math.min(60, intero * stringe * 0.8), giu);
+  }
+  function cielo(t) {
+    const notte = p.createLinearGradient(0, 0, 0, RIGHE);
+    notte.addColorStop(0, '#000'); notte.addColorStop(0.6, '#02040f'); notte.addColorStop(1, '#0a1240');
+    p.fillStyle = notte; p.fillRect(0, 0, COLONNE, RIGHE);
+    for (let k = 0; k < 70; k++) {
+      const v = 3 + 9 * sparso(k), brilla = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.4 + k * 1.7));
+      p.globalAlpha = brilla * (v / 12); p.fillStyle = v > 9 ? '#fff' : '#7fb0ff';
+      p.beginPath(); p.arc(sparso(k + 200) * COLONNE, resto(sparso(k + 400) * 190 + t * v, 190), 0.2 + v * 0.045, 0, 7); p.fill();
+    }
+    p.globalAlpha = 1;
+    for (const [base, c, f] of [[180, 11, 1.3], [184, 10, -1], [188, 9, 0.8]]) {
+      p.beginPath(); p.moveTo(0, RIGHE);
+      for (let x = 0; x <= COLONNE; x += 2) p.lineTo(x, base + Math.sin(x * 0.09 + t * f) * 3 + Math.sin(x * 0.05 - t * 0.8) * 2);
+      p.lineTo(COLONNE, RIGHE); p.fillStyle = velata(c, 0.55); p.fill();
+    }
+  }
+  function freccia(cx, cy, verso, c, r) {
+    p.save(); p.translate(cx + 0.5, cy + 0.5); p.rotate([Math.PI, 0, -Math.PI / 2, Math.PI / 2][verso] ?? 0);
+    p.beginPath(); p.moveTo(r * 0.6, 0); p.lineTo(-r * 0.5, -r); p.lineTo(-r * 0.5, r); p.closePath();
+    p.lineJoin = 'round'; p.lineWidth = r * 0.35; p.strokeStyle = p.fillStyle = tinta(c); p.stroke(); p.fill(); p.restore();
+  }
+  function stendiFondo(volta, ox, oy, w, h) {
+    if (fondo?.volta !== volta || (!telaFondo && !vivo)) return;
+    p.imageSmoothingEnabled = true;
+    const x0 = resto(ox, w) - w, y0 = resto(oy - TESTATA, h) - h + TESTATA;
+    for (let y = y0; y < FASCIA; y += h) for (let x = x0; x < COLONNE; x += w) {
+      if (x + w <= 0 || y + h <= TESTATA) continue;
+      if (!vivo) { p.drawImage(telaFondo, x, y, w, h); continue; }
+      p.save(); p.beginPath(); p.rect(x, y, w, h); p.clip(); p.translate(x, y); percorri(fondo.v, fondo.testi); p.restore();
+    }
+  }
+  function spegni() {   // il buio con i cerchi di luce
+    const s = Math.max(1, scala / 4), w = Math.round(COLONNE * s), h = Math.round((FASCIA - TESTATA) * s);
+    if (!buio || buio.width !== w || buio.height !== h) buio = faiTela(w, h);
+    const q = buio.getContext('2d');
+    q.setTransform(s, 0, 0, s, 0, -TESTATA * s); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, COLONNE, RIGHE);
+    q.fillStyle = '#000'; q.fillRect(0, 0, COLONNE, RIGHE); q.globalCompositeOperation = 'destination-out';
+    for (const [x, y, r] of luci) {
+      if (!(r >= 0)) continue;   // come i LED: un raggio sotto zero non fa luce
+      const g = q.createRadialGradient(x, y, Math.max(0, r - 5), x, y, r + 1);
+      g.addColorStop(0, '#000'); g.addColorStop(1, 'transparent'); q.fillStyle = g; q.beginPath(); q.arc(x, y, r + 1, 0, 7); q.fill();
+    }
+    luci = [];
+    p.drawImage(buio, 0, TESTATA, COLONNE, FASCIA - TESTATA);
+  }
+  const FAI = [null,
+    (v, i) => { p.fillStyle = tinta(v[i + 3]); p.beginPath(); p.arc(v[i + 1], v[i + 2], 0.6, 0, 7); p.fill(); },
+    (v, i) => lastra(v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]),
+    (v, i) => ovale(v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5], v[i + 6] === 1),
+    (v, i) => { p.strokeStyle = tinta(v[i + 5]); p.lineWidth = 0.9; p.lineCap = 'round'; p.beginPath(); p.moveTo(v[i + 1], v[i + 2]); p.lineTo(v[i + 3], v[i + 4]); p.stroke(); },
+    (v, i) => {
+      const f = figure.nota(v[i + 1]), t = f && figure.prendi(v[i + 1], scala);
+      if (!t) return;
+      if (f.nome) illumina(v[i + 2] + f.w / 2, v[i + 3] + f.h / 2, Math.max(f.w, f.h) * 0.95, f.vivo);
+      p.drawImage(t, v[i + 2] - 1, v[i + 3] - 1, f.w + 2, f.h + 2);
+    },
+    (v, i, testi) => scrivi(testi[v[i + 1]] ?? '', v[i + 2], v[i + 3], v[i + 4], v[i + 5], v[i + 6]),
+    (v, i) => { p.restore(); p.save(); p.beginPath(); p.rect(v[i + 1], v[i + 2], v[i + 3] - v[i + 1], v[i + 4] - v[i + 2]); p.clip(); },
+    (v, i, testi) => insegna(testi[v[i + 1]] ?? '', v[i + 2], v[i + 3], v[i + 4], v[i + 5], v[i + 6], v[i + 7], v[i + 8]),
+    (v, i) => { luci.push([v[i + 1], v[i + 2], v[i + 3]]); if (v[i + 4] !== 9) spegni(); },
+    (v, i) => { p.fillStyle = velata(v[i + 1], 0.4 * v[i + 2]); p.fillRect(0, TESTATA, COLONNE, FASCIA - TESTATA); },
+    (v, i) => cielo(v[i + 1]),
+    (v, i) => { p.fillStyle = `rgb(0 0 0 / ${0.78 * v[i + 1]})`; p.fillRect(0, TESTATA, COLONNE, FASCIA - TESTATA); },
+    (v, i) => stendiFondo(v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]),
+    (v, i) => freccia(v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]),
+  ];
+  function percorri(v, testi) {
+    p.save();
+    for (let i = 0; i < v.length;) {
+      const fai = FAI[v[i]];
+      if (!fai || i + LUNGHI[v[i]] > v.length) break;
+      fai(v, i, testi);
+      i += LUNGHI[v[i]];
+    }
+    p.restore();
+  }
+  function preparaFondo(f) {
+    fondo = f;
+    if (f.punti) {   // troppo complicato per una lista: arriva come immagine
+      telaFondo = faiTela(f.w, f.h);
+      const q = telaFondo.getContext('2d'), im = q.createImageData(f.w, f.h);
+      f.punti.forEach((c, i) => im.data.set([COLORI[c & 15] >> 16, COLORI[c & 15] >> 8 & 255, COLORI[c & 15] & 255, 255], i * 4));
+      q.putImageData(im, 0, 0);
+      return;
+    }
+    const s = Math.min(scala, 8192 / Math.max(f.w, f.h), Math.sqrt(12e6 / (f.w * f.h))), w = Math.round(f.w * s), h = Math.round(f.h * s);
+    if (!telaFondo || telaFondo.width !== w || telaFondo.height !== h) telaFondo = faiTela(w, h);
+    const prima = p;
+    p = telaFondo.getContext('2d', { alpha: false });
+    p.setTransform(s, 0, 0, s, 0, 0); p.fillStyle = '#000'; p.fillRect(0, 0, f.w, f.h);
+    percorri(f.v, f.testi);
+    p = prima;
+  }
+  return {
+    azzera() { figure.azzera(); fondo = telaFondo = null; vivo = appena = false; luci = []; },
+    /** m viene da leggiDisegni; punti per LED. */
+    dipingi(contesto, m, punti, luce = 1) {
+      p = contesto;
+      const cambiata = punti !== scala;
+      if (cambiata) { scala = punti; figure.svuota(); }
+      for (const f of m.figure) figure.aggiungi(f);
+      // uno sfondo rifatto a ogni fotogramma si dipinge al volo; uno fermo resta pronto su una tela sua
+      const diSeguito = Boolean(m.fondo && !m.fondo.punti && appena);
+      if (diSeguito) fondo = m.fondo; else if (m.fondo) preparaFondo(m.fondo); else if (fondo && (cambiata || vivo)) preparaFondo(fondo);
+      vivo = diSeguito; appena = Boolean(m.fondo);
+      p.setTransform(scala, 0, 0, scala, 0, 0); p.globalAlpha = 1; p.globalCompositeOperation = 'source-over';
+      p.fillStyle = '#000'; p.fillRect(0, 0, COLONNE, RIGHE);
+      percorri(m.v, m.testi);
+      if (luce < 1) { p.fillStyle = `rgb(0 0 0 / ${1 - luce})`; p.fillRect(0, 0, COLONNE, RIGHE); }
+    },
+  };
+}
+
+return { leggiDisegni, creaPittore };
+})();
 const M_presentatore = (() => {
 const { creaSchermo, LED } = M_schermo;
 const { creaCodaDita, creaInclinazione, collegaDita } = M_comandi;
+const { creaPittore, leggiDisegni } = M_liscio;
 const { creaSuoni, leggiVoci } = M_suoni;
 // La pagina del gioco: fa partire il Worker, gli dà il tempo, mostra i suoi pixel e tiene pausa, record e guasti.
 
@@ -702,7 +1087,7 @@ function leggiGuasto({ messaggio, codice, riga, colonna, contesto }) {
 }
 
 /** Il ritmo: un passo ogni sessantesimo di secondo, un solo messaggio in viaggio, e un guardiano se non torna. */
-function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazione = () => [0, 0],
+function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazione = () => [0, 0], liscio = () => false,
   quandoPronto = () => {}, quandoFotogramma = () => {}, quandoGuasto = () => {} }) {
   let worker = null, fase = 'ferma', ferma = false, prima = null, resto = 0, atteso = 0, liberi = [];
 
@@ -720,7 +1105,7 @@ function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazion
     if (m.t !== 'frame' || fase !== 'attesa' || !(m.buf instanceof ArrayBuffer) || m.buf.byteLength !== LED) return;
     fase = 'pronta';
     liberi.push(m.buf);
-    quandoFotogramma(new Uint8Array(m.buf), leggiVoci(m.ev), leggiStato(m.st));
+    quandoFotogramma(new Uint8Array(m.buf), leggiVoci(m.ev), leggiStato(m.st), m.disegni ? leggiDisegni(m) : null);
   }
 
   function errore(e) {
@@ -758,7 +1143,7 @@ function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazion
       resto -= passi * PASSO;
       fase = 'attesa'; atteso = 0;
       const buf = liberi.shift();
-      worker.postMessage({ t: 'step', steps: passi, dita: prendiDita(), tilt: inclinazione(), buf }, [buf]);
+      worker.postMessage({ t: 'step', steps: passi, dita: prendiDita(), tilt: inclinazione(), buf, ...(liscio() ? { liscio: true } : {}) }, [buf]);
     },
     pausa(si) { ferma = si; resto = 0; },
     chiudi,
@@ -767,12 +1152,12 @@ function creaPartita({ creaWorker, righe = 0, prendiDita = () => [], inclinazion
 
 /** Record, salvataggio e scelte di un gioco. Ogni valore rovinato torna da solo a quello di partenza. */
 function creaMemoria(archivio, chiave, avvisa = (t) => console.warn(t)) {
-  let dati = { record: 0, salvataggio: null, difficolta: 'normale', suono: true }, cambiata = false;
+  let dati = { record: 0, salvataggio: null, difficolta: 'normale', suono: true, liscia: true }, cambiata = false;
   try {
     const scritto = archivio.getItem(chiave) ?? '';
     const v = scritto.length <= SALVATAGGIO_MASSIMO * 2 ? JSON.parse(scritto || '{}') : {};
     if (eOggetto(v)) dati = { record: intero(v.record), salvataggio: eOggetto(v.salvataggio) ? v.salvataggio : null,
-      difficolta: haDifficolta(v.difficolta) ? v.difficolta : 'normale', suono: v.suono !== false };
+      difficolta: haDifficolta(v.difficolta) ? v.difficolta : 'normale', suono: v.suono !== false, liscia: v.liscia !== false };
   } catch (e) { avvisa('ricordi del gioco illeggibili: ' + e.message); }
   const cambia = (parte) => { dati = { ...dati, ...parte }; cambiata = true; };
   return {
@@ -790,9 +1175,10 @@ function creaMemoria(archivio, chiave, avvisa = (t) => console.warn(t)) {
         return true;
       } catch { return false; } // giri infiniti o valori che non si possono scrivere
     },
-    scegli({ difficolta, suono }) {
+    scegli({ difficolta, suono, liscia }) {
       if (haDifficolta(difficolta)) cambia({ difficolta });
       if (typeof suono === 'boolean') cambia({ suono });
+      if (typeof liscia === 'boolean') cambia({ liscia });
     },
     scarica() {
       if (!cambiata) return;
@@ -831,7 +1217,9 @@ function apriPagina(finestra) {
   let faseVista = 'title', puntiVisti = 0, difficoltaInCorso = '', ultimaScrittura = 0, apertoAlle = 0;
   let recordDaDire = memoria.dati().record > 0; // si ridice a ogni apertura: l'altra volta GOLD poteva essere chiuso
 
+  const faiTela = (w, h) => Object.assign(documento.createElement('canvas'), { width: w, height: h });
   const schermo = creaSchermo(prendi('schermo'), {
+    pittore: creaPittore(faiTela, eOggetto(finestra.GOLD_DATI?.scheda?.scelte) ? finestra.GOLD_DATI.scheda.scelte : null), liscia: memoria.dati().liscia,
     quandoCambia(r) {
       const stile = documento.documentElement.style;
       stile.setProperty('--led', r.led + 'px'); stile.setProperty('--x', r.x + 'px'); stile.setProperty('--y', r.y + 'px');
@@ -840,7 +1228,7 @@ function apriPagina(finestra) {
 
   const partita = creaPartita({
     creaWorker: () => finestra.GOLD_WORKER(),
-    righe: dati.righe, prendiDita: coda.prendi, inclinazione: inclinazione.valore,
+    righe: dati.righe, prendiDita: coda.prendi, inclinazione: inclinazione.valore, liscio: () => memoria.dati().liscia,
     quandoPronto(meta) {
       
       prendi('pausa-gioco').textContent = meta.title;
@@ -872,13 +1260,15 @@ function apriPagina(finestra) {
     faseVista = 'title';
     const { record, salvataggio, difficolta } = memoria.dati();
     difficoltaInCorso = difficolta;
-    schermo.luce(1);
+    schermo.azzera(); schermo.luce(1);
     partita.avvia({ seed: dati.seme ?? finestra.crypto.getRandomValues(new Uint32Array(1))[0], level: 1, best: record, save: salvataggio,
       tune: dati.taratura, diff: difficolta });
   }
 
-  function mostra(pixel, voci, st) {
-    schermo.disegna(pixel);
+  let giaDetto = false;
+  function nonDipinto(e) { if (!giaDetto) console.warn('disegno non riuscito: ' + e.message); giaDetto = true; }   // suoni e punti vanno avanti lo stesso
+  function mostra(pixel, voci, st, disegni) {
+    if (disegni) { try { schermo.dipingi(disegni); } catch (e) { nonDipinto(e); } } else if (!memoria.dati().liscia) schermo.disegna(pixel);
     suoni.suona(voci);
     for (const [nome, valore] of voci) {
       if (nome === 'best' && memoria.record(valore)) recordDaDire = true;
@@ -940,12 +1330,20 @@ function apriPagina(finestra) {
     prendi('suono-stato').textContent = suono ? 'Acceso' : 'Spento';
   }
 
+  function scriviGrafica() {
+    const { liscia } = memoria.dati();
+    schermo.liscia(liscia);
+    prendi('grafica').setAttribute('aria-checked', String(!liscia));
+    prendi('grafica-stato').textContent = liscia ? 'Spenti' : 'Accesi';
+  }
+
   const premi = (id, fai) => prendi(id).addEventListener('click', fai);
   premi('continua', continua); premi('ricomincia', ricomincia); premi('esci', esci); premi('tasto-pausa', apriPausa);
   // chi stava giocando tocca in fretta: il pannello del guasto aspetta un attimo prima di dargli retta
   const conCalma = (fai) => () => { if (finestra.performance.now() - apertoAlle > 400) fai(); };
   premi('guasto-ricomincia', conCalma(ricomincia)); premi('guasto-esci', conCalma(esci));
   premi('suono', () => { memoria.scegli({ suono: !memoria.dati().suono }); memoria.scarica(); scriviSuono(); });
+  premi('grafica', () => { memoria.scegli({ liscia: !memoria.dati().liscia }); memoria.scarica(); scriviGrafica(); });
   prendi('tasto-pausa').addEventListener('pointerdown', apriPausa);
   prendi('difficolta').addEventListener('change', (e) => {
     memoria.scegli({ difficolta: e.target.value }); memoria.scarica();
@@ -977,7 +1375,7 @@ function apriPagina(finestra) {
   finestra.GOLD_PAUSA = () => { apriPausa(); };
 
   for (const scelta of prendi('difficolta').querySelectorAll('input')) scelta.checked = scelta.value === memoria.dati().difficolta;
-  scriviSuono();
+  scriviSuono(); scriviGrafica();
   documento.fonts.load('1em Testo').catch(() => {}); // pronto prima della pausa; se manca c'è quello di riserva
   ricomincia();
   const giro = (ora) => {

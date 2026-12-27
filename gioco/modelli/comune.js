@@ -50,6 +50,11 @@ function figure(g, giocatore = P.figure.giocatore) {
 }
 
 // ---- sfondi: dx fa scorrere il paesaggio verso sinistra, dy lo fa scendere ----
+/** Una collina o un'onda piena: colonne larghe un LED e sopra una cresta che segue la curva. */
+function dorso(g, y, pieno, cresta) {
+  for (let x = 0; x < 90; x++) { const a = y(x + 0.5) + 0.4; g.rect(x, a, 1.05, 164 - a, pieno); }
+  for (let x = 0; x < 90; x += 2) g.line(x + 0.01, y(x), x + 2.01, y(x + 2), cresta);
+}
 const SFONDI = {
   vuoto(g, dx, dy) {
     for (let i = 0; i < 16; i++) g.px(giro(sparso(i) * 90 - dx * 0.4, 90), giro(sparso(i + 60) * 160 + dy * 0.4, 160), TINTE.fondo);
@@ -65,25 +70,22 @@ const SFONDI = {
   },
   onde(g, dx, dy, t) {
     for (let r = 0; r < 8; r++) {
-      const base = giro(r * 22 + 10 + dy * 0.5, 176) - 8;
-      for (let x = 0; x < 90; x++) {
-        const a = (x + dx * 0.5) * 0.16 + t * (r % 2 ? 1 : -0.8) + r * 2, s = Math.sin(a) + 0.4 * Math.sin(a * 0.43 + r);
-        g.px(x, base - 2.4 * s, s > 1.12 ? TINTE.stelle : TINTE.fondo);
-      }
+      const base = giro(r * 22 + 10 + dy * 0.5, 176) - 8, onda = (x) => { const a = (x + dx * 0.5) * 0.16 + t * (r % 2 ? 1 : -0.8) + r * 2; return Math.sin(a) + 0.4 * Math.sin(a * 0.43 + r); };
+      for (let x = 0; x < 90; x += 2) { const s = onda(x), z = onda(x + 2); g.line(x + 0.01, base - 2.4 * s, x + 2.01, base - 2.4 * z, s > 1.05 ? TINTE.stelle : TINTE.fondo); }
     }
     for (let i = 0; i < 9; i++) g.ring(giro(sparso(i) * 90 - dx * 0.5 + 2 * Math.sin(t + i), 90), giro(sparso(i + 20) * 170 - t * (6 + i) + dy * 0.5, 170) - 5, 1 + (i % 2), TINTE.fondo);
   },
   alberi(g, dx, dy, t) {
     const suolo = 160 + dy * 0.5;
     for (let i = 0; i < 9; i++) {   // prima quelli lontani, solo ombre; poi quelli vicini
-      const vicino = i > 4, x = Math.round(vicino ? giro((i - 5) * 31 + 14 - dx * 0.5, 124) - 17 : giro(i * 23 - dx * 0.25, 115) - 12), h = vicino ? 34 + Math.round(20 * sparso(i)) : 62 + Math.round(26 * sparso(i));
+      const vicino = i > 4, x = (vicino ? giro((i - 5) * 31 + 14 - dx * 0.5, 124) - 17 : giro(i * 23 - dx * 0.25, 115) - 12) + 0.01, h = vicino ? 34 + Math.round(20 * sparso(i)) : 62 + Math.round(26 * sparso(i));
       if (suolo - h > 164) continue;
+      const c = vicino ? TINTE.stelle : "n", piano = (h - 8) / 3;
       if (vicino) g.rect(x - 1, suolo - 9, 3, 9, TINTE.fondo);
-      for (let j = 0; j < h - 8; j++) {   // tre cappelli di rami
-        const piano = (h - 8) / 3, dentro = (j % piano) / piano, l = Math.round(1 + dentro * (vicino ? 7 : 8) + Math.floor(j / piano) * 2), y = Math.round(suolo - h + j);
-        if (vicino) g.rect(x - l, y, l * 2 + 1, 1, "k");
-        if (vicino || j % 2) { g.px(x - l, y, vicino ? TINTE.stelle : "n"); g.px(x + l, y, vicino ? TINTE.stelle : "n"); }
-        if (vicino && dentro > 1 - 1.01 / piano) for (let u = -l + 1; u < l; u += 2) g.px(x + u, y, TINTE.stelle);
+      for (let k = 0; k < 3; k++) {   // tre cappelli di rami, pieni di nero
+        const alto = suolo - h + k * piano + 0.01, basso = alto + piano, da = k ? 1 + k * 2 : 0, a = 8 + k * 2;
+        for (let j = 0; j < piano; j += 0.5) { const l = da + (a - da) * j / piano; g.rect(x - l, alto + j, l * 2, 0.6, "k"); }
+        g.line(x - da, alto, x - a, basso, c); g.line(x + da, alto, x + a, basso, c); g.line(x - a, basso, x + a, basso, c);
       }
     }
     for (let i = 0; i < 12; i++) if (Math.sin(t * 2 + i * 1.9) > 0.1) g.px(giro(sparso(i + 7) * 90 + 5 * Math.sin(t * 0.7 + i) - dx * 0.3, 90), giro(sparso(i + 31) * 120 + dy * 0.4, 160), TINTE.evidenza);
@@ -91,21 +93,14 @@ const SFONDI = {
   lava(g, dx, dy, t) {
     const suolo = 160 + dy * 0.6;
     for (let i = 0; i < 3; i++) { const x = giro(i * 52 + 20 - dx * 0.2, 156) - 30, h = 46 + 26 * sparso(i + 3); g.line(x - 4, suolo - h, x - 30, suolo - 8, TINTE.fondo); g.line(x + 4, suolo - h, x + 30, suolo - 8, TINTE.fondo); g.line(x - 4, suolo - h, x + 4, suolo - h, TINTE.stelle); }
-    for (let x = 0; x < 90; x++) {
-      const h = 7 + 2 * Math.sin((x + dx) * 0.13 + t * 1.6) + 1.5 * Math.sin((x + dx) * 0.31 - t * 2.1);
-      g.px(x, suolo - h, TINTE.stelle);
-      for (let j = 1; j < h; j++) if ((x + j) % 2 === 0) g.px(x, suolo - h + j, j < 3 ? TINTE.stelle : TINTE.fondo);
-    }
+    const onda = (x) => suolo - 7 - 2 * Math.sin((x + dx) * 0.13 + t * 1.6) - 1.5 * Math.sin((x + dx) * 0.31 - t * 2.1);
+    dorso(g, onda, TINTE.fondo, TINTE.stelle);
     for (let i = 0; i < 26; i++) { const y = giro(sparso(i) * 160 - t * (10 + 14 * sparso(i + 9)) + dy * 0.5, 160); g.px(giro(sparso(i + 40) * 90 + 4 * Math.sin(t * 1.5 + i) - dx * 0.4, 90), y, y > 90 ? TINTE.stelle : TINTE.fondo); }
   },
   neve(g, dx, dy, t) {
     const suolo = 160 + dy * 0.5;
-    for (let x = 0; x < 90; x++) {
-      const u = x + dx * 0.4, a = suolo - 26 - 9 * Math.sin(u * 0.07) - 5 * Math.sin(u * 0.15 + 1), b = suolo - 9 - 4 * Math.sin((x + dx * 0.7) * 0.09 + 2);
-      g.px(x, a, TINTE.stelle);
-      for (let y = Math.round(a) + 1; y < b; y++) if ((x + y) % 3 === 0) g.px(x, y, TINTE.fondo);
-      g.px(x, b, "w"); if (x % 2) g.px(x, b + 2, TINTE.stelle);
-    }
+    dorso(g, (x) => { const u = x + dx * 0.4; return suolo - 26 - 9 * Math.sin(u * 0.07) - 5 * Math.sin(u * 0.15 + 1); }, "n", TINTE.stelle);
+    dorso(g, (x) => suolo - 9 - 4 * Math.sin((x + dx * 0.7) * 0.09 + 2), TINTE.stelle, "w");
     for (let i = 0; i < 46; i++) { const v = 6 + 14 * sparso(i); g.px(giro(sparso(i + 70) * 90 + 3 * Math.sin(t + i) - dx * 0.5, 90), giro(sparso(i + 140) * 160 + t * v + dy * 0.6, 160), v > 15 ? "w" : v > 10 ? TINTE.stelle : "d"); }
   },
   palazzi(g, dx, dy, t) {

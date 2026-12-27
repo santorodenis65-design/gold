@@ -7,7 +7,7 @@ const punti = new Intl.NumberFormat('it-IT');
 
 function copertina(gioco, pronta) {
   const tela = el('canvas', { 'aria-hidden': 'true' });
-  disegnaCopertina(tela, pronta(gioco));
+  disegnaCopertina(tela, { ...gioco, copertina: pronta(gioco) });
   return tela;
 }
 

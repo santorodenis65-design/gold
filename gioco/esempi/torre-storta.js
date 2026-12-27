@@ -80,7 +80,7 @@ GOLD.game({ title: "TORRE STORTA", how: "Tocca per far cadere il piano sopra la 
   function cielo() {
     for (let y = TERRA - 900; y < TERRA; y++) {
       const su = TERRA - y, viola = 0.2 * (1 - su / 220), blu = 0.34 * (1 - su / 900);
-      for (let x = 0; x < 90; x++) { const q = (x * 0.7548776662 + y * 0.569840291) % 1; if (q < viola) g.px(x, y, "p"); else if (q > 1 - blu) g.px(x, y, "n"); }
+      for (let x = 0; x < 90; x++) { const q = (x * 0.7548776662 + y * 0.569840291) % 1; if (q < viola * 0.05) g.px(x, y, "p"); else if (q > 1 - blu * 0.07) g.px(x, y, "n"); }
     }
     for (let i = 0; i < 900; i++) { const y = g.rndi(0, TERRA - 180); g.px(g.rndi(0, 89), y, y < 1500 ? g.pick(["w", "s", "d", "b", "d"]) : g.pick(["d", "n", "b"])); }
     for (const [x, y, r] of [[20, 230, 6], [72, 300, 7], [30, 390, 8], [66, 470, 5], [16, 560, 7], [74, 640, 6]]) nuvola(x, TERRA - y, r);

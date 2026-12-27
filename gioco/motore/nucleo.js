@@ -3,7 +3,7 @@
 // Subito dopo questo file viene accodata la cartuccia: insieme formano l'unico file del Worker.
 const GOLD = (() => {
 const S = globalThis;
-const RIGHE = 2108;   // righe prima della cartuccia
+const RIGHE = 2243;   // righe prima della cartuccia
 const manda = S.postMessage.bind(S);
 const ascolta = S.addEventListener.bind(S);
 const adesso = S.performance.now.bind(S.performance);
@@ -317,21 +317,28 @@ function aCapo(testo, n) {
 }
 
 // ---- tela: tutte le figure passano da qui, sempre ritagliate ----
-const tela = { d: new Uint8Array(PUNTI_BUFFER), passo: LARGO, x0: 0, y0: 0, x1: LARGO, y1: ALTO, ox: 0, oy: 0 };
+// Con una lista ogni figura viene anche scritta là (vedi 35-lista.js); con `sola` non accende nessun LED.
+const tela = { lista: null, sola: false, d: new Uint8Array(PUNTI_BUFFER), passo: LARGO, x0: 0, y0: 0, x1: LARGO, y1: ALTO, ox: 0, oy: 0 };
 
 /** Dove si disegna: buffer, larghezza di una riga, ritaglio (x1 e y1 esclusi) e spostamento. */
 function puntaSu(d, passo, x0, y0, x1, y1, ox, oy) {
   tela.d = d; tela.passo = passo; tela.x0 = x0; tela.y0 = y0; tela.x1 = x1; tela.y1 = y1; tela.ox = ox; tela.oy = oy;
+  if (tela.sola) segno(tela.lista, SEGNO.ritaglio, x0, y0, x1, y1);
 }
 const schermoIntero = (d) => puntaSu(d, LARGO, 0, 0, LARGO, ALTO, 0, 0);
 
 function punto(x, y, c) {
+  if (tela.lista && c !== VUOTO) segno(tela.lista, SEGNO.punto, mezzo(x) + tela.ox, mezzo(y) + tela.oy, c);
+  if (tela.sola) return;
   const i = Math.floor(x) + tela.ox, j = Math.floor(y) + tela.oy;
   if (c !== VUOTO && i >= tela.x0 && i < tela.x1 && j >= tela.y0 && j < tela.y1) tela.d[j * tela.passo + i] = c;
 }
-/** Rettangolo pieno: angolo in alto a sinistra e misure, tutto intero. */
+/** Rettangolo pieno: angolo in alto a sinistra e misure. */
 function lastra(x, y, w, h, c) {
   if (c === VUOTO) return;
+  if (tela.lista && w > 0 && h > 0) segno(tela.lista, SEGNO.lastra, x + tela.ox, y + tela.oy, w, h, c);
+  if (tela.sola) return;
+  x = Math.round(x); y = Math.round(y); w = Math.max(Math.round(w), w > 0 ? 1 : 0); h = Math.max(Math.round(h), h > 0 ? 1 : 0);
   const a = Math.max(x + tela.ox, tela.x0), b = Math.min(x + w + tela.ox, tela.x1);
   const s = Math.max(y + tela.oy, tela.y0), t = Math.min(y + h + tela.oy, tela.y1);
   if (a >= b) return;
@@ -343,6 +350,14 @@ function cornice(x, y, w, h, c) {
 }
 /** Ovale pieno o vuoto (bordo di un LED) dentro il riquadro dato. */
 function ovale(x, y, w, h, c, vuoto) {
+  if (tela.lista && c !== VUOTO) segno(tela.lista, SEGNO.ovale, x + tela.ox, y + tela.oy, w, h, c, vuoto ? 1 : 0);
+  if (tela.sola) return;
+  const lista = tela.lista;
+  tela.lista = null;   // le strisce che seguono sono i LED dell'ovale già scritto
+  strisce(x, y, w, h, c, vuoto);
+  tela.lista = lista;
+}
+function strisce(x, y, w, h, c, vuoto) {
   if (w < 3 || h < 3) { lastra(x, y, w, h, c); return; }
   const a = w / 2, b = h / 2, ai = a - 1.15, bi = b - 1.15;
   const primo = Math.max(0, tela.y0 - tela.oy - y), ultimo = Math.min(h, tela.y1 - tela.oy - y);
@@ -359,12 +374,22 @@ function ovale(x, y, w, h, c, vuoto) {
 /** Cerchio con centro su un LED e raggio in LED. */
 function cerchio(x, y, r, c, vuoto) {
   if (r < 0) return;
-  const n = 2 * Math.round(r) + 1;
+  const n = 2 * Math.round(r) + 1, lista = tela.lista;
+  if (lista) { segno(lista, SEGNO.ovale, mezzo(x) - r - 0.5 + tela.ox, mezzo(y) - r - 0.5 + tela.oy, 2 * r + 1, 2 * r + 1, c, vuoto ? 1 : 0); if (tela.sola) return; tela.lista = null; }
   ovale(Math.floor(x) - Math.round(r), Math.floor(y) - Math.round(r), n, n, c, vuoto);
+  tela.lista = lista;
 }
 /** Segmento: prima si ritaglia, poi si cammina, così anche coordinate enormi costano poco. */
 function linea(xa, ya, xb, yb, c) {
   if (c === VUOTO) return;
+  const lista = tela.lista;
+  if (lista) segno(lista, SEGNO.linea, mezzo(xa) + tela.ox, mezzo(ya) + tela.oy, mezzo(xb) + tela.ox, mezzo(yb) + tela.oy, c);
+  if (tela.sola) return;
+  tela.lista = null;
+  segmento(xa, ya, xb, yb, c);
+  tela.lista = lista;
+}
+function segmento(xa, ya, xb, yb, c) {
   const sx = tela.x0 - tela.ox, dx = tela.x1 - tela.ox - 0.001, sy = tela.y0 - tela.oy, dy = tela.y1 - tela.oy - 0.001;
   let t0 = 0, t1 = 1;
   const vx = xb - xa, vy = yb - ya;
@@ -388,8 +413,10 @@ function linea(xa, ya, xb, yb, c) {
     if (e2 >= ly && e2 <= lx) k--;
   }
 }
-/** Figura a byte (255 = trasparente). */
-function figura(b, w, h, x, y) {
+/** Figura a byte (255 = trasparente). Il nome dice alla pagina che cosa rappresenta. */
+function figura(b, w, h, x, y, nome = '') {
+  if (tela.lista) { const id = numeroFigura(b, w, h, nome); if (id >= 0) segno(tela.lista, SEGNO.figura, id, x + tela.ox, y + tela.oy); }
+  if (tela.sola) return;
   const a = x + tela.ox, s = y + tela.oy;
   const i0 = Math.max(0, tela.x0 - a), i1 = Math.min(w, tela.x1 - a), j0 = Math.max(0, tela.y0 - s), j1 = Math.min(h, tela.y1 - s);
   const d = tela.d, p = tela.passo;
@@ -400,7 +427,15 @@ function figura(b, w, h, x, y) {
 }
 /** Testo con il primo carattere in (x, y). */
 function testo(str, x, y, c, misura) {
-  if (c === VUOTO) return;
+  if (c === VUOTO || str.length === 0) return;
+  const lista = tela.lista;
+  if (lista) segno(lista, SEGNO.testo, segnoTesto(lista, str), x + tela.ox, y + tela.oy, c, misura, larghezza(str, misura));
+  if (tela.sola) return;
+  tela.lista = null;
+  lettere(str, x, y, c, misura);
+  tela.lista = lista;
+}
+function lettere(str, x, y, c, misura) {
   const piccolo = misura === 0, tab = piccolo ? GLIFI3 : GLIFI5, m = piccolo ? 1 : misura;
   const larghe = piccolo ? 3 : 5, alte = piccolo ? 5 : 7, salto = (larghe + 1) * m;
   for (let k = 0; k < str.length; k++, x += salto) {
@@ -414,7 +449,61 @@ function testo(str, x, y, c, misura) {
   }
 }
 function testoCentrato(str, x, y, c, misura) {
-  testo(str, Math.round(x - larghezza(str, misura) / 2), Math.round(y - altezza(misura) / 2), c, misura);
+  const a = x - larghezza(str, misura) / 2, b = y - altezza(misura) / 2;
+  if (tela.sola) testo(str, a, b, c, misura); else testo(str, Math.round(a), Math.round(b), c, misura);
+}
+
+// ---- lista dei disegni: la grafica liscia. Le stesse chiamate della tela, scritte come numeri con i decimali; le disegna la pagina ----
+const SEGNO = { punto: 1, lastra: 2, ovale: 3, linea: 4, figura: 5, testo: 6, ritaglio: 7, insegna: 8, luce: 9, lampo: 10, cielo: 11, velo: 12, fondo: 13, freccia: 14 };
+const VERSI = ['left', 'right', 'up', 'down'], LISTA_MASSIMA = 400000, TESTI_MASSIMI = 4000, FIGURE_MASSIME = 2000;
+
+function creaLista() { return { v: new Float32Array(4096), n: 0, testi: [], piena: false }; }
+function svuotaLista(l) { l.n = 0; l.testi.length = 0; l.piena = false; }
+/** Aggiunge un segno: il suo numero e poi le misure. Una lista troppo lunga si ferma: meglio un disegno incompleto che un telefono bloccato. */
+function segno(l, ...numeri) {
+  if (l.n + numeri.length > LISTA_MASSIMA) { l.piena = true; return; }
+  if (l.n + numeri.length > l.v.length) { const v = new Float32Array(l.v.length * 2); v.set(l.v); l.v = v; }
+  for (let i = 0; i < numeri.length; i++) l.v[l.n++] = numeri[i];
+}
+function segnoTesto(l, str) { if (l.testi.length >= TESTI_MASSIMI) { l.piena = true; return -1; } l.testi.push(str); return l.testi.length - 1; }
+/** Mette in fondo a `l` una copia di un'altra lista. I testi cambiano posto, quindi si riscrive il loro numero. */
+const LUNGHI = [0, 4, 6, 7, 6, 4, 7, 5, 9, 4, 3, 2, 2, 7, 6];
+function accodaLista(l, altra) {
+  const spostati = l.testi.length;
+  if (spostati + altra.testi.length > TESTI_MASSIMI) { l.piena = true; return; }
+  l.testi.push(...altra.testi);
+  for (let i = 0; i < altra.n; i += LUNGHI[altra.v[i]]) {
+    const pezzo = altra.v.slice(i, i + LUNGHI[altra.v[i]]);
+    if (pezzo[0] === SEGNO.testo || pezzo[0] === SEGNO.insegna) pezzo[1] += spostati;
+    segno(l, ...pezzo);
+  }
+}
+function copiaLista(l) { return { v: l.v.slice(0, l.n), testi: [...l.testi], piena: l.piena }; }
+const mezzo = (v) => (Number.isInteger(v) ? v + 0.5 : v);   // chi conta i LED parla della casella: il centro è mezzo LED più in là
+
+// ogni figura viaggia una volta sola: poi basta il suo numero
+const figureNote = new Map();
+let figureNuove = [];
+function numeroFigura(b, w, h, nome) {
+  let testo = `${nome} ${w} ${h} `;
+  for (let i = 0; i < b.length; i++) testo += String.fromCharCode(65 + (b[i] === VUOTO ? 40 : b[i]));
+  let id = figureNote.get(testo);
+  if (id === undefined) {
+    id = figureNote.size;
+    if (id >= FIGURE_MASSIME) return -1;
+    figureNote.set(testo, id); figureNuove.push({ id, nome, w, h, b: b.slice() });
+  }
+  return id;
+}
+/** Le figure che la pagina non ha ancora visto. */
+function prendiFigure() { const f = figureNuove; figureNuove = []; return f; }
+/** Un gioco che inventa figure di continuo finisce i numeri: tra un fotogramma e l'altro si ricomincia a contare. */
+function ricontaFigure() { if (figureNote.size > FIGURE_MASSIME * 0.75) figureNote.clear(); }
+/** Scrive nella lista ciò che `fn` disegna, invece di accendere i LED. */
+function scrivendo(l, fn) {
+  const prima = tela.lista, sola = tela.sola;
+  tela.lista = l; tela.sola = true;
+  try { fn(); } finally { tela.lista = prima; tela.sola = sola; }
 }
 
 // ---- ingressi: dalle dita grezze a touch, swipe, stick, btn, btnp ----
@@ -547,7 +636,7 @@ const CAMPI_SBAGLIATI = { velocityX: 'vx', velocityY: 'vy', velX: 'vx', velY: 'v
 function creaMondo(partita, seme) {
   return {
     partita, seme, caso: creaCaso(seme), casoDisegno: creaCaso(mescola(seme, 1)), casoEffetti: creaCaso(mescola(seme, 2)), inDisegno: false, inAvvio: true,
-    dove: 'factory', scontro: null, vivi: [], quanti: 0, prossimo: 1, passo: 0, time: 0, larga: LARGO, alta: CAMPO, camX: 0, camY: 0, segue: null,
+    dove: 'factory', scontro: null, vivi: [], quanti: 0, prossimo: 1, passo: 0, time: 0, larga: LARGO, alta: CAMPO, camX: 0, camY: 0, vistaX: 0, vistaY: 0, segue: null,
     figure: new Map(), scontri: [], timer: [], tween: [], mappa: null, fondi: [], fondo: null, coda: creaCoda(), effetti: creaEffetti(),
     esito: null, motivo: '', immune: 0, lampeggia: [], visti: new Map(), ing: partita.ingressi,
   };
@@ -1006,6 +1095,7 @@ function disegnaScritte(m) {
 function disegnaLampo(m, d) {
   const f = m.effetti;
   if (f.lampo <= 0) return;
+  if (tela.sola) { segno(tela.lista, SEGNO.lampo, f.tinta, stringi(f.lampo / 0.13, 0, 1)); return; }
   const pieno = f.lampo > 0.1, rado = f.lampo < 0.05;
   for (let y = TESTATA; y < FASCIA; y++) for (let x = 0, i = y * LARGO; x < LARGO; x++, i++) if (d[i] === K && (pieno || ((x + y) & 1) === 0 && (!rado || (x & 3) === 0))) d[i] = f.tinta;
 }
@@ -1013,6 +1103,10 @@ const maschera = new Uint8Array(LARGO * CAMPO);
 function disegnaLuce(m, d) {
   const f = m.effetti;
   if (!f.nLuci) return;
+  if (tela.sola) {
+    for (let i = 0; i < f.nLuci; i++) segno(tela.lista, SEGNO.luce, f.luci[i * 3] + tela.ox, f.luci[i * 3 + 1] + tela.oy, f.luci[i * 3 + 2]);
+    return;
+  }
   maschera.fill(0);
   const { x0, y0, x1, y1, ox, oy } = tela;
   puntaSu(maschera, LARGO, 0, 0, LARGO, CAMPO, ox, oy - TESTATA);
@@ -1036,7 +1130,7 @@ function svuotaCoda(m) { m.coda.n = 0; m.coda.quanteS = 0; m.effetti.nLuci = 0; 
 
 function traccia(op, a, b, c, d, t, s) {
   if (op === OP.px) punto(a, b, t);
-  else if (op === OP.rect) lastra(Math.round(a), Math.round(b), Math.max(Math.round(c), c > 0 ? 1 : 0), Math.max(Math.round(d), d > 0 ? 1 : 0), t);
+  else if (op === OP.rect) lastra(a, b, c, d, t);
   else if (op === OP.circle) cerchio(a, b, c, t, false);
   else if (op === OP.ring) cerchio(a, b, c, t, true);
   else if (op === OP.line) linea(a, b, c, d, t);
@@ -1055,13 +1149,15 @@ function disegnaCoda(m) {
   const { op, c, v, s, n } = m.coda;
   for (let i = 0, k = 0; i < n; i++, k += 4) traccia(op[i], v[k], v[k + 1], v[k + 2], v[k + 3], c[i], op[i] === OP.text ? s[v[k + 3]] : null);
 }
+let fondiFatti = 0;
 /** Lo sfondo si disegna una volta sola su una tela grande come il mondo (o ripetuta, se il mondo è enorme). */
 function dipingiFondo(m, fn, daCapo) {
   const intero = m.larga * m.alta <= 1e6, w = intero ? m.larga : LARGO, h = intero ? m.alta : CAMPO;
-  if (daCapo || !m.fondo || m.fondo.w !== w || m.fondo.h !== h) m.fondo = { w, h, d: new Uint8Array(w * h) };
+  if (daCapo || !m.fondo || m.fondo.w !== w || m.fondo.h !== h) m.fondo = { w, h, d: new Uint8Array(w * h), lista: m.partita.muto ? null : creaLista() };
   puntaSu(m.fondo.d, w, 0, 0, w, h, 0, 0);
-  m.suFondo = true;
-  try { m.partita.chiama(m, 'bg', fn); } finally { m.suFondo = false; }
+  const { lista, sola } = tela;   // draw() può rifare lo sfondo mentre si scrive il fotogramma liscio
+  m.suFondo = true; tela.lista = m.fondo.lista; tela.sola = false; m.fondo.volta = ++fondiFatti;
+  try { m.partita.chiama(m, 'bg', fn); } finally { m.suFondo = false; tela.lista = lista; tela.sola = sola; }
 }
 
 // ---- suoni ----
@@ -1186,7 +1282,8 @@ function finisci(m, esito, motivo = '') {
 /** Tiene la telecamera dentro il mondo. */
 function inquadra(m) {
   if (m.segue) { m.camX = numero(m.segue.x, 'g.follow() x') - LARGO / 2; m.camY = numero(m.segue.y, 'g.follow() y') - CAMPO / 2; }
-  m.camX = Math.round(stringi(m.camX, 0, m.larga - LARGO)); m.camY = Math.round(stringi(m.camY, 0, m.alta - CAMPO));
+  m.vistaX = stringi(m.camX, 0, m.larga - LARGO); m.vistaY = stringi(m.camY, 0, m.alta - CAMPO);   // con i decimali: serve alla grafica liscia
+  m.camX = Math.round(m.vistaX); m.camY = Math.round(m.vistaY);
   m.ing.porta(m.camX, m.camY);
 }
 
@@ -1240,7 +1337,7 @@ function creaPartita(meta, fabbrica, o) {
   const p = {
     meta, ingressi: creaIngressi(meta.controls), muto: !!o.muto, fase: 'title', t: 0, giro: 0, seme: (Number(o.seed) || 0) >>> 0,
     punti: 0, puntiPrima: 0, vite: meta.lives, vitePerse: 0, livello: primoLivello, record: Math.max(0, Math.round(Number(o.best) || 0)), nuovoRecord: false,
-    mondo: null, gioco: null, vetrina: null, fermo: null, segnate: 0, colpi: 0, ultimoScontro: '', avvisi: new Map(),
+    mondo: null, gioco: null, vetrina: null, fermo: null, fermaLista: null, segnate: 0, colpi: 0, ultimoScontro: '', avvisi: new Map(),
     chiama, avvisa, scontroVisto, evento, musica, conserva, rileggi, segna, difficolta, colpo, passo, stato, prendiEventi, inizia,
   };
   let eventi = [], daSalvare = false, daSegnare = false, canto, cantoOra = null;
@@ -1392,7 +1489,13 @@ function disegnaEntita(m, e) {
   if (e.sprite !== r.nome && (e.sprite != null || r.nome !== null)) vesti(m, e, r);
   if (r.fig) {
     const f = r.fig, k = f.fps ? Math.floor((m.time - r.nato) * f.fps + 1e-6) % f.byte.length : 0;
-    figura(f.byte[k], f.w, f.h, Math.floor(e.x - f.w / 2 + 0.5), Math.floor(e.y - f.h / 2 + 0.5));
+    const a = e.x - f.w / 2, b = e.y - f.h / 2;
+    if (tela.sola) figura(f.byte[k], f.w, f.h, a, b, `${f.nome}/${k}`); else figura(f.byte[k], f.w, f.h, Math.floor(a + 0.5), Math.floor(b + 0.5));
+    return;
+  }
+  if (tela.sola) {
+    const w = Math.max(1, e.w), h = Math.max(1, e.h), c = tinta(e.color);
+    if (e.shape === 'box') lastra(e.x - w / 2, e.y - h / 2, w, h, c); else ovale(e.x - w / 2, e.y - h / 2, w, h, c, e.shape === 'ring');
     return;
   }
   const w = Math.max(1, Math.round(e.w)), h = Math.max(1, Math.round(e.h)), x = Math.floor(e.x - w / 2 + 0.5), y = Math.floor(e.y - h / 2 + 0.5), c = tinta(e.color);
@@ -1414,6 +1517,7 @@ function disegnaTutte(m) {
 function copiaFondo(m, d, ox, oy) {
   const f = m.fondo;
   if (!f) return;
+  if (tela.sola) { segno(tela.lista, SEGNO.fondo, f.volta, ox, oy + TESTATA, f.w, f.h, 0); return; }
   if (ox === 0 && oy === 0 && f.w === LARGO && f.h === CAMPO) { d.set(f.d, TESTATA * LARGO); return; }
   const x0 = resto(-ox, f.w);
   for (let y = 0, i = TESTATA * LARGO; y < CAMPO; y++) {
@@ -1429,7 +1533,8 @@ function disegnaCampo(m, d) {
     const forza = f.forza * f.scossa / 0.3, h = mescola(m.passo, 5);
     sx = Math.round(((h & 255) / 127.5 - 1) * forza); sy = Math.round((((h >> 8) & 255) / 127.5 - 1) * forza);
   }
-  const ox = sx - m.camX, oy = sy - m.camY;
+  const ox = sx - (tela.sola ? m.vistaX : m.camX), oy = sy - (tela.sola ? m.vistaY : m.camY);
+  if (tela.sola) segno(tela.lista, SEGNO.ritaglio, 0, TESTATA, LARGO, FASCIA);
   copiaFondo(m, d, ox, oy);
   puntaSu(d, LARGO, 0, TESTATA, LARGO, FASCIA, ox, oy + TESTATA);
   disegnaMappa(m); disegnaTutte(m); disegnaCoda(m); disegnaScintille(m); disegnaLuce(m, d); disegnaLampo(m, d); disegnaScritte(m);
@@ -1445,6 +1550,9 @@ function chiediDisegni(p) {
 function fotografa(p) {
   const d = new Uint8Array(PUNTI_BUFFER);
   chiediDisegni(p); disegnaCampo(p.mondo, d);
+  const l = creaLista();
+  scrivendo(l, () => disegnaCampo(p.mondo, null));
+  p.fermaLista = l;
   return d;
 }
 
@@ -1469,8 +1577,8 @@ function disegnaTestata(p) {
 
 // ---- fascia dei comandi: righe 172–192 ----
 const COLORE_TASTO = { left: C, right: C, a: G, b: O };
-function freccia(cx, cy, verso, c) { for (let i = 0; i < 5; i++) lastra(cx + (verso === 'left' ? i - 3 : 2 - i), cy - i, 1, 2 * i + 1, c); }
-function freccetta(cx, cy, verso, c) { for (let i = 0; i < 3; i++) lastra(cx - i, cy + (verso === 'up' ? i - 1 : 1 - i), 2 * i + 1, 1, c); }
+function freccia(cx, cy, verso, c) { if (tela.sola) segno(tela.lista, SEGNO.freccia, cx, cy, VERSI.indexOf(verso), c, 4.5); else for (let i = 0; i < 5; i++) lastra(cx + (verso === 'left' ? i - 3 : 2 - i), cy - i, 1, 2 * i + 1, c); }
+function freccetta(cx, cy, verso, c) { if (tela.sola) segno(tela.lista, SEGNO.freccia, cx, cy, VERSI.indexOf(verso), c, 2.5); else for (let i = 0; i < 3; i++) lastra(cx - i, cy + (verso === 'up' ? i - 1 : 1 - i), 2 * i + 1, 1, c); }
 function disegnaFascia(p) {
   const I = p.ingressi, comandi = p.meta.controls, cy = 182;
   for (const [nome, x0, x1] of I.tasti) {
@@ -1497,12 +1605,14 @@ function disegnaFascia(p) {
 /** Spegne l'ultima immagine del gioco un LED alla volta e la lascia scura sullo sfondo. */
 function velo(p, d) {
   const q = stringi(p.t / 0.45, 0, 1), f = p.fermo;
+  if (tela.sola) { accodaLista(tela.lista, p.fermaLista); segno(tela.lista, SEGNO.velo, q); return; }
   for (let y = TESTATA, i = TESTATA * LARGO; y < FASCIA; y++) for (let x = 0; x < LARGO; x++, i++) d[i] = scintillio(x, y) < q ? (((x + y) & 1) === 0 ? SCURO[f[i]] : K) : f[i];
 }
 function invito(righe, y, t) {
   if (t % 1 < 0.68) righe.forEach((r, i) => testoCentrato(r, 45, y + i * 10, W, 1));
 }
 function insegna(str, cy, t, colori, sx, sy) {
+  if (tela.sola) { segno(tela.lista, SEGNO.insegna, segnoTesto(tela.lista, str), cy, t, sx, sy, colori[1], colori[2], colori[3]); return; }
   const g = str.length, x0 = Math.round(45 - (g * 6 - 1) * sx / 2);
   for (let k = 0; k < g; k++) {
     const u = stringi((t - k * 0.045) / 0.6, 0, 1), cade = Math.round((1 - CURVE.bounce(u)) * -70), onda2 = u >= 1 ? Math.round(Math.sin(t * 2.4 - k * 0.6) * 0.9) : 0;
@@ -1523,6 +1633,7 @@ function insegna(str, cy, t, colori, sx, sy) {
   }
 }
 function cielo(t) {
+  if (tela.sola) { segno(tela.lista, SEGNO.cielo, t); return; }
   for (let k = 0; k < 46; k++) {
     const h = mescola(k, 991), v = 3 + (h >> 20) % 9, y = resto(((h >> 8) % 190) + t * v, 190), brilla = Math.sin(t * 2 + k * 1.7);
     punto(h % 90, y, v > 8 ? (brilla > 0.6 ? W : B) : brilla > 0.75 ? D1 : N);
@@ -1540,7 +1651,7 @@ function parata(m, t, y) {
   const passo = Math.max(26, ...f.map((q) => q.w + 8)), giro = Math.max(passo * f.length, 90 + passo);
   f.forEach((q, i) => {
     const x = resto(i * passo + t * 16, giro) - passo / 2, salto = Math.abs(Math.sin(t * 5 + i)) * 3;
-    figura(q.byte[q.fps ? Math.floor(t * q.fps) % q.byte.length : 0], q.w, q.h, Math.round(x - q.w / 2), Math.round(y - q.h / 2 - salto));
+    figura(q.byte[q.fps ? Math.floor(t * q.fps) % q.byte.length : 0], q.w, q.h, tela.sola ? x - q.w / 2 : Math.round(x - q.w / 2), tela.sola ? y - q.h / 2 - salto : Math.round(y - q.h / 2 - salto), `${q.nome}/0`);
   });
 }
 function disegnaTitolo(p) {
@@ -1589,9 +1700,14 @@ function disegnaPassaggio(p, d) {
   if (p.t > 0.7) testoCentrato('PRONTI!', 45, 99, Y, 0);
 }
 
+/** Un fotogramma intero come lista di disegni, per la grafica liscia. */
+function elencaPartita(p, l) {
+  svuotaLista(l);
+  scrivendo(l, () => disegnaPartita(p, null));
+}
 /** Un fotogramma intero nel buffer di un byte per LED. */
 function disegnaPartita(p, d) {
-  schermoIntero(d); d.fill(K);
+  schermoIntero(d); d?.fill(K);
   if (p.fase === 'title') { disegnaTitolo(p); return; }
   if (p.fase === 'play') { chiediDisegni(p); disegnaCampo(p.mondo, d); disegnaTestata(p); disegnaFascia(p); return; }
   puntaSu(d, LARGO, 0, TESTATA, LARGO, ALTO, 0, 0);   // le lettere che cadono non passano sulla testata
@@ -2037,8 +2153,26 @@ function rompi(e, dove) {
   return d;
 }
 function avvia(m) {
+  fondoMandato = 0;
   partita = creaPartita(cartuccia.meta, cartuccia.fabbrica, { seed: m.seed, level: m.level, best: m.best, save: m.save, tune: m.tune, diff: m.diff });
   if (partenze++ > 0) manda({ t: 'ready', meta: cartuccia.meta });   // il primo 'ready' è già partito al caricamento
+}
+let foglio = null, fondoMandato = 0;
+/** Un fotogramma liscio: la lista dei disegni, lo sfondo solo quando cambia, le figure solo la prima volta. */
+function mandaListe(buf) {
+  foglio ??= creaLista();
+  ricontaFigure();
+  elencaPartita(partita, foglio);
+  const { v, testi } = copiaLista(foglio), f = partita.fase === 'title' ? null : partita.mondo?.fondo, via = [buf, v.buffer];
+  let fondo = null;
+  if (f && f.volta !== fondoMandato) {
+    fondoMandato = f.volta;
+    const l = copiaLista(f.lista);
+    // uno sfondo con troppi disegni viaggia come immagine
+    fondo = l.piena ? { volta: f.volta, w: f.w, h: f.h, punti: f.d.slice() } : { volta: f.volta, w: f.w, h: f.h, v: l.v, testi: l.testi };
+    via.push((fondo.v ?? fondo.punti).buffer);
+  }
+  manda({ t: 'frame', buf, disegni: v, testi, fondo, figure: prendiFigure(), ev: partita.prendiEventi(), st: partita.stato() }, via);
 }
 function passi(m) {
   const n = stringi(Math.floor(Number(m.steps) || 1), 1, 5);
@@ -2046,6 +2180,7 @@ function passi(m) {
   const d = new Uint8Array(m.buf);
   if (!partita) avvia({ seed: 1 });
   for (let i = 0; i < n; i++) partita.passo(i === 0, m.dita, m.tilt);
+  if (m.liscio === true) { mandaListe(m.buf); return; }
   disegnaPartita(partita, d);
   manda({ t: 'frame', buf: m.buf, ev: partita.prendiEventi(), st: partita.stato() }, [m.buf]);
 }

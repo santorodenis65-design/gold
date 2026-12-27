@@ -1,6 +1,6 @@
 // Creare, cambiare, giocare: ciò che succede quando si toccano i giochi.
 
-import { iniziale, valida } from './copertina.js';
+import { valida } from './copertina.js';
 import { creaVistaGiochi, dopoPasso } from './giochi.js';
 import { messaggioDi } from './guasti.js';
 
@@ -12,7 +12,7 @@ export function collegaGiochi({ nativo, caratteri, fogli, avvisa, prova, pannell
   const vista = creaVistaGiochi({
     fogli,
     aggiorna: () => prova(carica),
-    copertinaPronta: (gioco) => [gioco.copertina, copertine[gioco.nome]].find(valida) ?? iniziale(caratteri, gioco.titolo || gioco.nome),
+    copertinaPronta: (gioco) => [gioco.copertina, copertine[gioco.nome]].find(valida) ?? '',
     gioca: (gioco) => prova(() => nativo.chiama('giochi.gioca', { nome: gioco.nome, esempio: Boolean(gioco.esempio) })),
     modifica: (gioco, richiesta) => avvia(richiesta, (dati) => gold().giochi.modifica({ nome: gioco.nome, richiesta, ...dati })),
     ripara: (gioco) => avvia(`Riparo ${gioco.titolo || gioco.nome}`, (dati) => gold().giochi.ripara({ nome: gioco.nome, ...dati })),

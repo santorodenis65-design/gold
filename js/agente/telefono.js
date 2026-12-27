@@ -46,6 +46,8 @@ const FRASI = Object.freeze({
   domanda: "Il tuo messaggio è troppo lungo per l'AI dell'iPhone: ne ha letto l'inizio e la fine.",
   interno: 'Qualcosa non ha funzionato dentro GOLD. Riprova.',
 });
+/** A un grazie da solo non segue mai un'azione: se l'AI ne chiede una sta rifacendo quella di prima. «ok grazie» invece può essere un sì. */
+export const soloGrazie = (domanda) => /^(?:grazie|ti ringrazio)(?: (?:mille|tante|infinite|a te|gold))*$/.test(domanda.toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim());
 const FATTA = Object.freeze({ motivo: 'fatta', avviso: null });
 const schemi = new Map(STRUMENTI.map((s) => [s.nome, s]));
 
@@ -254,6 +256,10 @@ export function creaTelefono({ nativo, fetchLocale, istruzioni, strumenti, nuovo
       const r = await domanda(t, () => richiestaDi(t), true);
       const intere = !r.errore && !r.ripetuta && r.fine !== 'length';
       const continua = intere && r.chiamate.length > 0;
+      if (continua && !t.agito && soloGrazie(t.domanda)) {
+        t.racconta({ tipo: 'butta' });
+        return dice(t, 'Prego!');
+      }
       if (continua && giro < giri) {
         const fine = await agisci(t, r.testo, preparaChiamate(t, r.chiamate));
         if (fine) return fine;
